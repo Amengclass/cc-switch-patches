@@ -18,6 +18,18 @@ $gitProxyArgs = Get-GitProxyArgs
 $base = Get-Content (Join-Path $MagicDir "base.json") -Raw | ConvertFrom-Json
 if (-not $Version) { $Version = $base.base_tag }
 
+# 防呆：改动树如果就在 .claude\worktrees 下，下面的排除规则（\.claude\ 与
+# \worktrees\）会把整棵树当成"该跳过"，overlay 扫出 0 个文件、旧 overlay 却已删。
+# 直接拒绝，并提示先用 git archive 导出到中性路径。
+$editedFull = [System.IO.Path]::GetFullPath($EditedRepo)
+if ($editedFull -match '\\\.claude\\worktrees\\') {
+  Write-Host "错误：-EditedRepo 位于 .claude\worktrees 下，repack 的排除规则会跳过整棵树。" -ForegroundColor Red
+  Write-Host "请先用 git archive 导出到不含 .claude/worktrees 的路径，例如：" -ForegroundColor Yellow
+  Write-Host "  git -C <repo> archive --format=tar -o edited.tar HEAD" -ForegroundColor Yellow
+  Write-Host "  解压到 C:\...\_edited 后再用 -EditedRepo 指过去。" -ForegroundColor Yellow
+  exit 1
+}
+
 # 官方源码：给了就用，没给就从 base.json 重新克隆
 if (-not $OfficialDir) {
   $OfficialDir = Join-Path $MagicDir "tmp-official"
