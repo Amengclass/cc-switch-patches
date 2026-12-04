@@ -1,5 +1,5 @@
 diff --git a/src/hooks/useDragSort.ts b/src/hooks/useDragSort.ts
-index 13d5fb6c..09db6c11 100644
+index 13d5fb6c..aae626fb 100644
 --- a/src/hooks/useDragSort.ts
 +++ b/src/hooks/useDragSort.ts
 @@ -12,9 +12,16 @@ import { toast } from "@/lib/toast";
@@ -20,7 +20,7 @@ index 13d5fb6c..09db6c11 100644
    const queryClient = useQueryClient();
    const { t, i18n } = useTranslation();
  
-@@ -75,25 +82,74 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
+@@ -75,25 +82,90 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
          sortIndex: index,
        }));
  
@@ -29,22 +29,11 @@ index 13d5fb6c..09db6c11 100644
 -        await queryClient.invalidateQueries({
 -          queryKey: ["providers", appId],
 -        });
-+      // 远端目标：乐观更新——拖动落点立即把缓存里的 sortIndex 重排，UI 零延迟反映
-+      // 新顺序；失败回滚。远端写是 SSH 往返（0.5~2s）+ refetch 又一次往返，不乐观更新
-+      // 会「拖完等一会才动」。本机是本地写、毫秒级，不需要。
-+      const remoteSortKey = [
-+        "remoteProviders",
-+        remoteTargetId,
-+        remoteContainerId || "__host__",
-+        appId,
-+      ] as const;
-+      const prevRemoteSortData = remoteTargetId
-+        ? queryClient.getQueryData(remoteSortKey)
-+        : undefined;
-+      if (remoteTargetId) {
-+        const indexById = new Map(updates.map((u) => [u.id, u.sortIndex]));
++      const indexById = new Map(updates.map((u) => [u.id, u.sortIndex]));
++      /** 把落点顺序直接写进列表缓存，避免「松手 → 等写库/回查 → 才换位」的空窗。 */
++      const applySortIndexes = (key: readonly unknown[]) => {
 +        queryClient.setQueryData(
-+          remoteSortKey,
++          key,
 +          (old: { providers?: Record<string, Provider> } | undefined) => {
 +            if (!old?.providers) return old;
 +            const nextProviders: Record<string, Provider> = {};
@@ -57,6 +46,33 @@ index 13d5fb6c..09db6c11 100644
 +            return { ...old, providers: nextProviders };
 +          },
 +        );
++      };
++
++      // 本机：虽然只是写 SQLite，但「IPC 写库 → invalidate → 再查一次」仍有几十毫秒。
++      // dnd-kit 在 onDragEnd 里会立刻清掉拖拽 transform，如果这期间缓存还是旧顺序，
++      // 卡片就会先闪回原位、等数据回来再跳到落点。先同步更新缓存，成功后 invalidate 校准。
++      const localSortKey = ["providers", appId] as const;
++      const prevLocalSortData = remoteTargetId
++        ? undefined
++        : queryClient.getQueryData(localSortKey);
++      if (!remoteTargetId) {
++        applySortIndexes(localSortKey);
++      }
++
++      // 远端目标：乐观更新——拖动落点立即把缓存里的 sortIndex 重排，UI 零延迟反映
++      // 新顺序；失败回滚。远端写是 SSH 往返（0.5~2s）+ refetch 又一次往返，不乐观更新
++      // 会「拖完等一会才动」。
++      const remoteSortKey = [
++        "remoteProviders",
++        remoteTargetId,
++        remoteContainerId || "__host__",
++        appId,
++      ] as const;
++      const prevRemoteSortData = remoteTargetId
++        ? queryClient.getQueryData(remoteSortKey)
++        : undefined;
++      if (remoteTargetId) {
++        applySortIndexes(remoteSortKey);
 +      }
  
 -        // Routing apps derive failover order from sort_index.
@@ -79,13 +95,20 @@ index 13d5fb6c..09db6c11 100644
 +              remoteContainerId || "__host__",
 +              appId,
 +            ],
-+          });
+           });
+-        }
 +        } else {
 +          await providersApi.updateSortOrder(updates, appId);
 +          await queryClient.invalidateQueries({
 +            queryKey: ["providers", appId],
-           });
--        }
++          });
++
++          // Routing apps derive failover order from sort_index.
++          if (isProxyAppId(appId)) {
++            await queryClient.invalidateQueries({
++              queryKey: ["failoverQueue", appId],
++            });
++          }
  
 -        // 更新托盘菜单以反映新的排序（失败不影响主操作）
 -        try {
@@ -93,13 +116,6 @@ index 13d5fb6c..09db6c11 100644
 -        } catch (trayError) {
 -          console.error("Failed to update tray menu after sort", trayError);
 -          // 托盘菜单更新失败不影响排序成功
-+          // Routing apps derive failover order from sort_index.
-+          if (isProxyAppId(appId)) {
-+            await queryClient.invalidateQueries({
-+              queryKey: ["failoverQueue", appId],
-+            });
-+          }
-+
 +          // 更新托盘菜单以反映新的排序（失败不影响主操作）
 +          try {
 +            await providersApi.updateTrayMenu();
@@ -110,18 +126,22 @@ index 13d5fb6c..09db6c11 100644
          }
  
          toast.success(
-@@ -104,6 +160,10 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
+@@ -104,6 +176,14 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
          );
        } catch (error) {
          console.error("Failed to update provider sort order", error);
-+        // 远端乐观更新回滚：写失败则恢复到拖动前的顺序
-+        if (remoteTargetId && prevRemoteSortData !== undefined) {
-+          queryClient.setQueryData(remoteSortKey, prevRemoteSortData);
++        // 乐观更新回滚：写失败则恢复到拖动前的顺序
++        if (remoteTargetId) {
++          if (prevRemoteSortData !== undefined) {
++            queryClient.setQueryData(remoteSortKey, prevRemoteSortData);
++          }
++        } else if (prevLocalSortData !== undefined) {
++          queryClient.setQueryData(localSortKey, prevLocalSortData);
 +        }
          toast.error(
            t("provider.sortUpdateFailed", {
              defaultValue: "排序更新失败",
-@@ -111,7 +171,7 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
+@@ -111,7 +191,7 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
          );
        }
      },

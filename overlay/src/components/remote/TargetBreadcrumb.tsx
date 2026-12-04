@@ -31,6 +31,12 @@ interface TargetBreadcrumbProps {
   onProbeHosts?: () => void;
   /** 下拉打开时刷新主机列表（在远程主机页禁用/删除后，下拉里立刻同步） */
   onRefreshServers?: () => void;
+  /**
+   * 目标切换的接管点：把「这次切换要执行的赋值」交给父级。
+   * 父级可以借此先做未保存修改确认，并关掉属于旧目标的编辑面板。
+   * 未提供时直接执行（独立渲染 / 测试场景）。
+   */
+  onTargetChangeRequest?: (apply: () => void) => void;
 }
 
 /**
@@ -53,6 +59,7 @@ export function TargetBreadcrumb({
   hostsOnline,
   onProbeHosts,
   onRefreshServers,
+  onTargetChangeRequest,
 }: TargetBreadcrumbProps) {
   const { t } = useTranslation();
   const [hostSearch, setHostSearch] = useState("");
@@ -87,6 +94,15 @@ export function TargetBreadcrumb({
   const containerLabel =
     remoteContainerId || t("remote.targetHost", { defaultValue: "宿主机" });
 
+  /** 目标切换统一走父级：父级可先确认未保存改动、关掉旧目标的编辑面板。 */
+  const requestTargetChange = (apply: () => void) => {
+    if (onTargetChangeRequest) {
+      onTargetChangeRequest(apply);
+      return;
+    }
+    apply();
+  };
+
   // 切换主机时同步清空容器（父级变更，子级重置回「宿主机」）
   // 例外：切回之前访问过的服务器时恢复上次的容器选择
   const handleSelectHost = (value: string) => {
@@ -95,11 +111,19 @@ export function TargetBreadcrumb({
     // 切回之前访问过的服务器时恢复 localStorage 里保存的容器
     const switchingToDifferentServer =
       value && remoteTargetId && value !== remoteTargetId;
-    setRemoteTargetId(value);
-    if (switchingToDifferentServer) {
-      const saved = localStorage.getItem(`cc-switch-remote-container:${value}`) || "";
-      setRemoteContainerId(saved);
-    }
+    requestTargetChange(() => {
+      setRemoteTargetId(value);
+      if (switchingToDifferentServer) {
+        const saved =
+          localStorage.getItem(`cc-switch-remote-container:${value}`) || "";
+        setRemoteContainerId(saved);
+      }
+    });
+  };
+
+  const handleSelectContainer = (value: string) => {
+    if (value === remoteContainerId) return;
+    requestTargetChange(() => setRemoteContainerId(value));
   };
 
   // 段按钮照官方分段控件（`components/ui/segmented-control.tsx`）：
@@ -229,7 +253,7 @@ export function TargetBreadcrumb({
                   <>
                     <DropdownMenuCheckboxItem
                       checked={!remoteContainerId}
-                      onCheckedChange={() => setRemoteContainerId("")}
+                      onCheckedChange={() => handleSelectContainer("")}
                       className={menuCheckItemCls}
                     >
                       <span className="flex w-full items-center justify-between gap-2">
@@ -243,7 +267,7 @@ export function TargetBreadcrumb({
                       <DropdownMenuCheckboxItem
                         key={c}
                         checked={remoteContainerId === c}
-                        onCheckedChange={() => setRemoteContainerId(c)}
+                        onCheckedChange={() => handleSelectContainer(c)}
                         className={menuCheckItemCls}
                       >
                         <span className="flex w-full items-center justify-between gap-2">
@@ -425,7 +449,7 @@ export function TargetBreadcrumb({
               >
                 <DropdownMenuCheckboxItem
                   checked={!remoteContainerId}
-                  onCheckedChange={() => setRemoteContainerId("")}
+                  onCheckedChange={() => handleSelectContainer("")}
                   className={menuCheckItemCls}
                 >
                   <span className="flex w-full items-center justify-between gap-2">
@@ -442,7 +466,7 @@ export function TargetBreadcrumb({
                       <DropdownMenuCheckboxItem
                         key={c}
                         checked={remoteContainerId === c}
-                        onCheckedChange={() => setRemoteContainerId(c)}
+                        onCheckedChange={() => handleSelectContainer(c)}
                         className={menuCheckItemCls}
                       >
                         <span className="flex w-full items-center justify-between gap-2">

@@ -35,3 +35,72 @@ index 7ccd50bb..1f28d486 100644
      );
    });
  
+diff --git a/tests/hooks/useDragSort.test.tsx b/tests/hooks/useDragSort.test.tsx
+index e3bdf68f..9482a0a6 100644
+--- a/tests/hooks/useDragSort.test.tsx
++++ b/tests/hooks/useDragSort.test.tsx
+@@ -138,6 +138,64 @@ describe("useDragSort", () => {
+     expect(consoleErrorSpy).toHaveBeenCalled();
+   });
+ 
++  it("should update the list cache optimistically before the write resolves", async () => {
++    let resolveWrite!: (value: boolean) => void;
++    updateSortOrderMock.mockReturnValue(
++      new Promise<boolean>((resolve) => {
++        resolveWrite = resolve;
++      }),
++    );
++    const { wrapper, queryClient } = createWrapper();
++    queryClient.setQueryData(["providers", "claude"], {
++      providers: mockProviders,
++      currentProviderId: "b",
++    });
++
++    const { result } = renderHook(() => useDragSort(mockProviders, "claude"), {
++      wrapper,
++    });
++
++    // 不 await：落点顺序应在写请求返回前就同步进缓存，否则松手瞬间会闪回旧顺序
++    const pending = result.current.handleDragEnd({
++      active: { id: "b" },
++      over: { id: "a" },
++    } as any);
++
++    const cached = queryClient.getQueryData<{
++      providers: Record<string, Provider>;
++    }>(["providers", "claude"]);
++    const order = Object.values(cached!.providers)
++      .sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0))
++      .map((provider) => provider.id);
++    expect(order).toEqual(["a", "b", "c"]);
++
++    resolveWrite(true);
++    await pending;
++  });
++
++  it("should roll the optimistic cache back when the write fails", async () => {
++    updateSortOrderMock.mockRejectedValue(new Error("network"));
++    const { wrapper, queryClient } = createWrapper();
++    const seeded = {
++      providers: mockProviders,
++      currentProviderId: "b",
++    };
++    queryClient.setQueryData(["providers", "claude"], seeded);
++
++    const { result } = renderHook(() => useDragSort(mockProviders, "claude"), {
++      wrapper,
++    });
++
++    await act(async () => {
++      await result.current.handleDragEnd({
++        active: { id: "b" },
++        over: { id: "a" },
++      } as any);
++    });
++
++    expect(queryClient.getQueryData(["providers", "claude"])).toEqual(seeded);
++  });
++
+   it("should not trigger API call when there is no valid target", async () => {
+     const { wrapper } = createWrapper();
+ 

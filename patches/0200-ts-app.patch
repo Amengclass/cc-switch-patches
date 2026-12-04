@@ -1,5 +1,5 @@
 diff --git a/src/App.tsx b/src/App.tsx
-index 39be00f5..031ae31d 100644
+index 39be00f5..83cb86d0 100644
 --- a/src/App.tsx
 +++ b/src/App.tsx
 @@ -41,6 +41,22 @@ import {
@@ -123,7 +123,29 @@ index 39be00f5..031ae31d 100644
    };
  
    // 整页编辑器里有未保存的修改：先确认，确认放弃后再执行这次导航
-@@ -656,11 +732,31 @@ function App() {
+@@ -632,6 +708,21 @@ function App() {
+     return true;
+   };
+ 
++  // 目标选择器 = 换数据源，切换前按「离开页面」同一套规则处理：
++  //  - MCP / Skills / 提示词有进行中的操作时不切（卸载面板会丢掉进行中的状态）；
++  //  - 整页编辑器有未保存修改 → 先确认放弃（确认后由 pendingLeave 回调执行）；
++  //  - 关掉属于旧目标的供应商面板 / 删除确认 / 批量应用，避免把 A 目标的对象改到 B。
++  const requestTargetChange = (apply: () => void) => {
++    if (managementBusyRef.current) return;
++    const proceed = () => {
++      closeProviderPanels();
++      setConfirmAction(null);
++      apply();
++    };
++    if (confirmLeave(proceed)) return;
++    proceed();
++  };
++
+   const openSettings = (section: SettingsSection = "general") => {
+     if (managementBusyRef.current) return;
+     if (confirmLeave(() => openSettings(section))) return;
+@@ -656,11 +747,31 @@ function App() {
      setCurrentView("providers");
    };
  
@@ -155,7 +177,7 @@ index 39be00f5..031ae31d 100644
      if (managementBusyRef.current) return;
      if (confirmLeave(() => openPage(page))) return;
      closeProviderPanels();
-@@ -735,6 +831,12 @@ function App() {
+@@ -735,6 +846,12 @@ function App() {
      };
    }, []);
  
@@ -168,7 +190,7 @@ index 39be00f5..031ae31d 100644
    const [launchDashboardOpen, setLaunchDashboardOpen] = useState(false);
    const openHermesWebUI = useOpenHermesWebUI(() =>
      setLaunchDashboardOpen(true),
-@@ -774,7 +876,18 @@ function App() {
+@@ -774,7 +891,18 @@ function App() {
        // Remove from live config only (for additive mode apps like OpenCode/OpenClaw)
        // Does NOT delete from database - provider remains in the list
        try {
@@ -188,7 +210,7 @@ index 39be00f5..031ae31d 100644
        } catch (error) {
          const detail = extractErrorMessage(error);
          const description =
-@@ -826,7 +939,18 @@ function App() {
+@@ -826,7 +954,18 @@ function App() {
        );
      } else {
        try {
@@ -208,7 +230,7 @@ index 39be00f5..031ae31d 100644
        } catch {
          // useDeleteProviderMutation 的 onError 已经弹了错误 toast；确认框照样关掉
        }
-@@ -905,28 +1029,33 @@ function App() {
+@@ -905,28 +1044,33 @@ function App() {
      ) {
        let liveProviderIds: string[] = [];
        try {
@@ -259,7 +281,7 @@ index 39be00f5..031ae31d 100644
        } catch (error) {
          console.error(
            "[App] Failed to load live provider IDs for duplication",
-@@ -972,7 +1101,16 @@ function App() {
+@@ -972,7 +1116,16 @@ function App() {
  
        if (updates.length > 0) {
          try {
@@ -277,7 +299,7 @@ index 39be00f5..031ae31d 100644
          } catch (error) {
            console.error("[App] Failed to update sort order", error);
            toast.error(
-@@ -1177,7 +1315,12 @@ function App() {
+@@ -1177,7 +1330,12 @@ function App() {
                {t("provider.addProvider")}
              </Button>
            )}
@@ -291,7 +313,7 @@ index 39be00f5..031ae31d 100644
            {appMenu}
          </>
        }
-@@ -1233,7 +1376,9 @@ function App() {
+@@ -1233,7 +1391,9 @@ function App() {
      onDuplicate: handleDuplicateProvider,
      onConfigureUsage: setUsageProvider,
      onOpenWebsite: handleOpenWebsite,
@@ -302,7 +324,7 @@ index 39be00f5..031ae31d 100644
      onCreate: () => openAddProvider(currentModeView),
    };
  
-@@ -1250,7 +1395,19 @@ function App() {
+@@ -1250,7 +1410,19 @@ function App() {
            currentProviderId={currentProviderId}
            isLoading={isLoading}
            scrollRef={providerScrollContainerRef}
@@ -323,7 +345,7 @@ index 39be00f5..031ae31d 100644
            onOpenRoutingSettings={() => openSettings("routing")}
            needsRouteRequest={
              trayNeedsRoute?.app === proxyAppId ? trayNeedsRoute : undefined
-@@ -1263,6 +1420,14 @@ function App() {
+@@ -1263,6 +1435,14 @@ function App() {
                list.filter((failure) => failure.appType !== proxyAppId),
              )
            }
@@ -338,7 +360,7 @@ index 39be00f5..031ae31d 100644
            {...listCallbacks}
          />
        );
-@@ -1287,11 +1452,26 @@ function App() {
+@@ -1287,11 +1467,26 @@ function App() {
              currentProviderId={currentProviderId}
              appId={activeApp}
              isLoading={isLoading}
@@ -368,7 +390,7 @@ index 39be00f5..031ae31d 100644
              onRemoveFromConfig={
                activeApp === "opencode" ||
                activeApp === "openclaw" ||
-@@ -1321,11 +1501,40 @@ function App() {
+@@ -1321,11 +1516,44 @@ function App() {
      );
    };
  
@@ -379,6 +401,9 @@ index 39be00f5..031ae31d 100644
 +  // 为什么放侧栏而不是主区：Windows 上窗口是 decorations:false（自绘标题栏），
 +  // 最小化/最大化/关闭靠官方页头右侧渲染；任何插在页头上方的东西都会把窗口按钮
 +  // 顶下去。侧栏与主区左右并排，放这里零主区占用。
++  // 目标切换 = 换数据源：内容页按目标整体重挂，避免把旧目标的编辑态带进新目标。
++  const remoteTargetKey = `${remote.remoteTargetId}|${remote.remoteContainerId}`;
++
 +  const remoteTargetSelector =
 +    remote.remoteFeatureEnabled && remote.remoteAvailableForApp ? (
 +      <TargetBreadcrumb
@@ -387,6 +412,7 @@ index 39be00f5..031ae31d 100644
 +        remoteContainerId={remote.remoteContainerId}
 +        setRemoteTargetId={remote.setRemoteTargetId}
 +        setRemoteContainerId={remote.setRemoteContainerId}
++        onTargetChangeRequest={requestTargetChange}
 +        servers={remote.servers}
 +        containers={remote.containers}
 +        containersLoading={remote.containersLoading}
@@ -410,7 +436,7 @@ index 39be00f5..031ae31d 100644
          case "openclawConfig":
            return (
              <>
-@@ -1352,11 +1561,20 @@ function App() {
+@@ -1352,11 +1580,20 @@ function App() {
                  className="min-h-0 flex-1 overflow-y-auto scroll-stable"
                >
                  {openclawConfigTab === "env" ? (
@@ -434,7 +460,7 @@ index 39be00f5..031ae31d 100644
                  )}
                </div>
              </>
-@@ -1367,7 +1585,11 @@ function App() {
+@@ -1367,7 +1604,11 @@ function App() {
                id="main-content"
                className="min-h-0 flex-1 overflow-y-auto scroll-stable"
              >
@@ -447,12 +473,13 @@ index 39be00f5..031ae31d 100644
              </div>
            );
          default:
-@@ -1430,7 +1652,11 @@ function App() {
+@@ -1430,23 +1671,33 @@ function App() {
          );
        case "mcp":
          return (
 -          <UnifiedMcpPanel onInteractionBlockedChange={setMcpManagementBusy} />
 +          <UnifiedMcpPanel
++            key={remoteTargetKey}
 +            onInteractionBlockedChange={setMcpManagementBusy}
 +            remoteTargetId={remote.remoteTargetId || undefined}
 +            remoteContainerId={remote.remoteContainerId || undefined}
@@ -460,7 +487,11 @@ index 39be00f5..031ae31d 100644
          );
        case "skills":
        case "skillsDiscovery":
-@@ -1441,6 +1667,9 @@ function App() {
+         // 「已安装 / 发现」合成一页；旧的 skillsDiscovery 视图直接打开「发现」段
+         return (
+           <UnifiedSkillsPanel
++            key={remoteTargetKey}
+             initialView={
                currentView === "skillsDiscovery" ? "discover" : "installed"
              }
              onNavigationBlockedChange={setSkillsNavigationBusy}
@@ -470,7 +501,14 @@ index 39be00f5..031ae31d 100644
            />
          );
        case "prompts":
-@@ -1456,6 +1685,8 @@ function App() {
+         return (
+           <div id="main-content" className="flex min-h-0 flex-1 flex-col">
+             <PromptPanel
++              key={remoteTargetKey}
+               appId={promptsApp}
+               apps={PROMPT_APP_IDS.filter(
+                 (app) =>
+@@ -1456,6 +1707,8 @@ function App() {
                )}
                onAppChange={setPromptsApp}
                onNavigationBlockedChange={setPromptNavigationBusy}
@@ -479,7 +517,12 @@ index 39be00f5..031ae31d 100644
              />
            </div>
          );
-@@ -1467,8 +1698,19 @@ function App() {
+@@ -1463,12 +1716,23 @@ function App() {
+         // 页头（含 ⋯ 菜单）由会话页自己画：菜单里的操作都在页面状态里
+         return (
+           <SessionManagerPage
+-            key={sharedFeatureApp}
++            key={`${remoteTargetKey}|${sharedFeatureApp}`}
              appId={sharedFeatureApp}
              fromApp={activeApp}
              onOpenTerminalSettings={() => openSettings("general")}
@@ -499,7 +542,7 @@ index 39be00f5..031ae31d 100644
        case "apps":
          return <AppsPage />;
        default:
-@@ -1484,6 +1726,17 @@ function App() {
+@@ -1484,6 +1748,17 @@ function App() {
            onImportSuccess={handleImportSuccess}
            onOpenApps={() => setCurrentView("apps")}
            onOpenApp={selectApp}
@@ -517,7 +560,7 @@ index 39be00f5..031ae31d 100644
          />
        );
      }
-@@ -1494,6 +1747,8 @@ function App() {
+@@ -1494,6 +1769,8 @@ function App() {
      <WindowControlsContext.Provider
        value={useAppWindowControls ? <WindowControls /> : null}
      >
@@ -526,7 +569,7 @@ index 39be00f5..031ae31d 100644
        <div className="flex h-screen overflow-hidden bg-app text-fg-1 selection:bg-action/25">
          <Sidebar
            activeApp={activeApp}
-@@ -1504,6 +1759,7 @@ function App() {
+@@ -1504,6 +1781,7 @@ function App() {
            onSelectPage={openPageFromNav}
            onSelectSettingsSection={setSettingsSection}
            onExitSettings={exitSettings}
@@ -534,7 +577,7 @@ index 39be00f5..031ae31d 100644
            appsUpdateAvailable={
              checkToolUpdatesOnStartup && toolUpdatesAvailable
            }
-@@ -1552,12 +1808,34 @@ function App() {
+@@ -1552,12 +1830,34 @@ function App() {
          </main>
        </div>
  
@@ -569,7 +612,7 @@ index 39be00f5..031ae31d 100644
        />
  
        <EditProviderDialog
-@@ -1573,6 +1851,9 @@ function App() {
+@@ -1573,6 +1873,9 @@ function App() {
          isProxyTakeover={isCurrentAppTakeoverActive}
          isCurrent={effectiveEditingProvider?.id === currentProviderId}
          modeView={formModeView}
@@ -579,7 +622,7 @@ index 39be00f5..031ae31d 100644
        />
  
        {effectiveUsageProvider && (
-@@ -1646,6 +1927,7 @@ function App() {
+@@ -1646,6 +1949,7 @@ function App() {
        <FirstRunNoticeDialog />
        <NewLayoutDialog />
        <WhatsNewNotice />
