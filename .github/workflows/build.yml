@@ -23,7 +23,7 @@ on:
         default: "全部"
         type: string
   push:
-    tags: ["*-Magic", "*-magic", "magic-*"]
+    tags: ["*-Magic", "*-Magic.*", "*-magic", "magic-*"]
 
 permissions:
   contents: write
