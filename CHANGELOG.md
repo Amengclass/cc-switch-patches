@@ -5,6 +5,39 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 本项目的「版本号」对应**所基于的官方版本**（如 `3.20.1` = 基于官方 v3.20.1）。
 
+## [4.0.48-2] - 2026-12-05
+
+真机联调修订：把远端切换从「写进配置」推进到「远端的 CLI 立刻能回答」。
+
+### Fixed
+
+- **Kimi Code 远端切换不生效**：远端适配器只累加 `providers.<id>`，没把 `default_model`
+  指向该供应商的模型，CLI 仍按旧账号请求（`Prompt turn ended with reason: failed`）。
+  现在切完同步 `default_model`，与本机 `switch_and_commit` 语义一致
+- **DSH 远端切换不生效**：`llm-pi-ai` 供应商写进去了，但 DSH 的默认模型由它自己的
+  `agent-default-model` 补丁项决定，CLI 仍走官方账户（`MISSING_CREDENTIAL`）。现在切换时
+  一并写入各 profile 的 `agent-default-model`（与在 DSH 界面里选模型等价）
+- **DSH 凭据文件权限**：远端写出的 `~/.dsh/.credentials.yaml` 是 644，DSH 拒绝加载
+  （`readable beyond its owner`）。含密钥的文件统一写成 600，内容没变时也校正权限
+- **DSH 漏写 profile**：原先只写已存在 `cordis.patch.yml` 的 profile，用户没改过补丁层的
+  `headless` 会被跳过。改为按 `cordis.yml` 判定 profile 是否已初始化
+- **Copilot / CodeBuddy / Qoder 远端切换不生效**：三者都是累加模式，远端没有 `/model`
+  交互入口，切换后 CLI 停在官方登录态（`No supported model available` /
+  `Authentication required` / `Not logged in`）。现在切换同时写入各自的默认模型指针：
+  Copilot `settings.json.model = "<id>/<model>"`、CodeBuddy `settings.json.model =
+  "custom-local:<id>"`、Qoder `settings.json.model.name = "<id>/<model>"`
+- 含密钥的远端配置文件统一 600：Kimi `config.toml`、Copilot `providers.json`/`settings.json`、
+  CodeBuddy `models.json`/`settings.json`、Qoder `settings.json`、DSH `.credentials.yaml`
+
+### Verified
+
+- 真机（Ubuntu 24.04 + 本机 SSH）逐个执行「应用内添加 → 切换 → 用该应用自己的 CLI 发一条
+  消息」：Kimi Code、DeepSeek Harness、Copilot CLI、CodeBuddy、Claude Code 均返回
+  `LIVE_TEST_OK`；Qoder 配置写入正确，但其 CLI 自身要求先 `/login`（Qoder 账号由 Qoder
+  管理，不属于供应商配置）
+- 容器场景（`docker exec`）：Kimi Code 在 `test_docker` 容器内返回 `LIVE_TEST_OK`，
+  容器内 `~/.kimi-code/config.toml` 权限 600
+
 ## [4.0.48-1] - 2026-12-05
 
 基于官方 **v4.0.48** 的补丁层。这是补丁层第一次「完全由流水线产出」：手工适配的树只作为参考，

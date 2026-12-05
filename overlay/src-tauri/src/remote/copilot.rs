@@ -41,7 +41,8 @@ pub async fn apply_copilot_provider_settings(
     let before: Value = if text.trim().is_empty() {
         serde_json::json!({})
     } else {
-        serde_json::from_str(&text).map_err(|e| format!("解析远端 Copilot providers.json 失败: {e}"))?
+        serde_json::from_str(&text)
+            .map_err(|e| format!("解析远端 Copilot providers.json 失败: {e}"))?
     };
     let selected = crate::copilot_config::selected_model_in_text(&settings_text);
     let after = crate::copilot_config::apply_provider_document(
@@ -56,17 +57,50 @@ pub async fn apply_copilot_provider_settings(
             .map_err(|e| format!("序列化远端 providers.json 失败: {e}"))?;
         out.push('\n');
         session
-            .write_settings_with_backup(&path, &out, container, None)
+            .write_settings_with_backup_mode(&path, &out, container, None, Some("600"))
             .await?;
     }
+    // 切换 = 让 Copilot 真正用这家：settings.json 的 `model` 指向 `<供应商>/<模型>`。
+    // 本机是在 /model 里手选；远端没有这个交互入口，切换动作直接写同样的值，
+    // 否则 CLI 仍按官方登录态请求（No supported model available）。
+    let selected_model = settings
+        .get("models")
+        .and_then(Value::as_array)
+        .and_then(|models| models.first())
+        .and_then(|model| model.get("id"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let mut selected_note = "供应商没有模型，未改动默认模型".to_string();
+    if let Some(model) = &selected_model {
+        let mut document = if settings_text.trim().is_empty() {
+            serde_json::json!({})
+        } else {
+            serde_json::from_str::<Value>(&settings_text)
+                .map_err(|e| format!("解析远端 Copilot settings.json 失败: {e}"))?
+        };
+        document["model"] = Value::String(format!("{provider_id}/{model}"));
+        let mut out = serde_json::to_string_pretty(&document)
+            .map_err(|e| format!("序列化远端 settings.json 失败: {e}"))?;
+        out.push('\n');
+        if out != settings_text {
+            session
+                .write_settings_with_backup_mode(&settings_path, &out, container, None, Some("600"))
+                .await?;
+        }
+        selected_note = format!("已把默认模型切到 {provider_id}/{model}（与在 /model 中选择等价）");
+    }
+    session.ensure_mode(&path, container, "600").await?;
+    session
+        .ensure_mode(&settings_path, container, "600")
+        .await?;
     Ok(EffectReport {
         target: target_name.to_string(),
         provider_name: provider_name.to_string(),
-        current_provider_id: None,
+        current_provider_id: Some(provider_id.to_string()),
         conflicts_cleaned: 0,
         notes: vec![
             format!("已更新远端 {path} 的供应商 {provider_id}"),
-            "Copilot CLI 为累加模式：供应商已加入，启动后可用 /model 选择".to_string(),
+            selected_note,
         ],
         warnings: Vec::new(),
     })
@@ -92,12 +126,16 @@ pub async fn remove_copilot_provider(
         .read_remote_text(&settings_path, container)
         .await?
         .unwrap_or_default();
-    let before: Value =
-        serde_json::from_str(&text).map_err(|e| format!("解析远端 Copilot providers.json 失败: {e}"))?;
+    let before: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("解析远端 Copilot providers.json 失败: {e}"))?;
     let selected = crate::copilot_config::selected_model_in_text(&settings_text);
-    let after =
-        crate::copilot_config::apply_provider_document(&before, provider_id, None, selected.as_deref())
-            .map_err(|e| format!("移除 Copilot 供应商失败: {e}"))?;
+    let after = crate::copilot_config::apply_provider_document(
+        &before,
+        provider_id,
+        None,
+        selected.as_deref(),
+    )
+    .map_err(|e| format!("移除 Copilot 供应商失败: {e}"))?;
     if after != before {
         let mut out = serde_json::to_string_pretty(&after)
             .map_err(|e| format!("序列化远端 providers.json 失败: {e}"))?;

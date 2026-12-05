@@ -50,26 +50,58 @@ pub async fn apply_kimi_provider_settings(
 ) -> Result<EffectReport, String> {
     let path = remote_kimi_config_path(root);
     let (original, before) = read_remote_kimi_document(session, container, root).await?;
-    let after = crate::kimi_config::apply_provider(&before, provider_id, Some(settings.clone()), false)
-        .map_err(|e| format!("Kimi Code 供应商配置不合法: {e}"))?;
+    let mut after =
+        crate::kimi_config::apply_provider(&before, provider_id, Some(settings.clone()), false)
+            .map_err(|e| format!("Kimi Code 供应商配置不合法: {e}"))?;
+    // 对齐本机 switch_and_commit：切换后必须把 default_model 指到该供应商的模型，
+    // 否则 Kimi Code 仍按旧的默认模型/账号请求（累加模式只加不切，等于没生效）。
+    select_provider_model(&mut after, provider_id)?;
     let text = crate::kimi_config::render_config(&original, &before, &after)
         .map_err(|e| format!("序列化远端 Kimi Code config.toml 失败: {e}"))?;
     if text != original {
         session
-            .write_settings_with_backup(&path, &text, container, None)
+            .write_settings_with_backup_mode(&path, &text, container, None, Some("600"))
             .await?;
     }
+    session.ensure_mode(&path, container, "600").await?;
     Ok(EffectReport {
         target: target_name.to_string(),
         provider_name: provider_name.to_string(),
-        current_provider_id: None,
+        current_provider_id: Some(provider_id.to_string()),
         conflicts_cleaned: 0,
         notes: vec![
             format!("已更新远端 {path} 的 providers.{provider_id} 及其 models"),
-            "Kimi Code 为累加模式：新供应商已加入，可在 Kimi Code 内切换默认模型".to_string(),
+            "已把 default_model 切到该供应商的模型（与本机切换语义一致）".to_string(),
         ],
         warnings: Vec::new(),
     })
+}
+
+/// 把 `default_model` 指向该供应商的模型；已有默认模型就保留，否则取它的第一个模型。
+///
+/// 本机的 `kimi_config::select_provider_model` 是私有的，这里按同样的语义实现一份，
+/// 保证远端切换后 Kimi Code 真正使用新供应商。
+fn select_provider_model(document: &mut Value, id: &str) -> Result<(), String> {
+    let models = document
+        .get("models")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "Kimi Code 配置里没有 models".to_string())?;
+    let belongs_to_provider = |key: &str| {
+        models
+            .get(key)
+            .and_then(|model| model.get("provider"))
+            .and_then(Value::as_str)
+            == Some(id)
+    };
+    let selected = document
+        .get("default_model")
+        .and_then(Value::as_str)
+        .filter(|key| belongs_to_provider(key))
+        .map(str::to_string)
+        .or_else(|| models.keys().find(|key| belongs_to_provider(key)).cloned())
+        .ok_or_else(|| format!("Kimi Code 供应商 {id} 没有可用的模型"))?;
+    document["default_model"] = Value::String(selected);
+    Ok(())
 }
 
 /// 从远端 Kimi Code 配置移除一个供应商（对齐本机 remove_from_live_config）。
@@ -93,6 +125,7 @@ pub async fn remove_kimi_provider(
     let text = crate::kimi_config::render_config(&original, &before, &after)
         .map_err(|e| format!("序列化远端 Kimi Code config.toml 失败: {e}"))?;
     session
-        .write_settings_with_backup(&path, &text, container, None)
-        .await
+        .write_settings_with_backup_mode(&path, &text, container, None, Some("600"))
+        .await?;
+    session.ensure_mode(&path, container, "600").await
 }

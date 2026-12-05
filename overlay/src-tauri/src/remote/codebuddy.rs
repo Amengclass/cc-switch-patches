@@ -48,17 +48,39 @@ pub async fn apply_codebuddy_provider_settings(
     .map_err(|e| format!("CodeBuddy 模型配置不合法: {e}"))?;
     if let Some(text) = updated {
         session
-            .write_settings_with_backup(&models_path, &text, container, None)
+            .write_settings_with_backup_mode(&models_path, &text, container, None, Some("600"))
             .await?;
     }
+    // 切换 = 让 CodeBuddy 真正用这条模型：settings.json 的 `model` 写
+    // `custom-local:<id>`（CodeBuddy 自己 /model 里的写法）。远端没有 /model 交互，
+    // 切换动作直接写同样的值，否则 CLI 停在官方登录态（Authentication required）。
+    let mut document = if settings_text.trim().is_empty() {
+        serde_json::json!({})
+    } else {
+        serde_json::from_str::<Value>(&settings_text)
+            .map_err(|e| format!("解析远端 CodeBuddy settings.json 失败: {e}"))?
+    };
+    document["model"] = Value::String(format!("custom-local:{provider_id}"));
+    let mut out = serde_json::to_string_pretty(&document)
+        .map_err(|e| format!("序列化远端 settings.json 失败: {e}"))?;
+    out.push('\n');
+    if out != settings_text {
+        session
+            .write_settings_with_backup_mode(&settings_path, &out, container, None, Some("600"))
+            .await?;
+    }
+    session.ensure_mode(&models_path, container, "600").await?;
+    session
+        .ensure_mode(&settings_path, container, "600")
+        .await?;
     Ok(EffectReport {
         target: target_name.to_string(),
         provider_name: provider_name.to_string(),
-        current_provider_id: None,
+        current_provider_id: Some(provider_id.to_string()),
         conflicts_cleaned: 0,
         notes: vec![
             format!("已更新远端 {models_path} 的模型 {provider_id}"),
-            "CodeBuddy 为累加模式：模型已加入，可在 /model 中选择".to_string(),
+            format!("已把默认模型切到 custom-local:{provider_id}（与在 /model 中选择等价）"),
         ],
         warnings: Vec::new(),
     })

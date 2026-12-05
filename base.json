@@ -4,7 +4,7 @@
   "base_commit": "597a3e25df5b4e8f3d0e6663fc3d81b0671b69ab",
   "overlay_count": 67,
   "patch_count": 10,
-  "anchor_count": 7,
+  "anchor_count": 8,
   "structured": {
     "i18n_locales": [
       "de",

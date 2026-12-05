@@ -345,6 +345,43 @@ impl RemoteSession {
         container: Option<&str>,
         expected_hash: Option<&str>,
     ) -> Result<(), String> {
+        self.write_settings_with_backup_mode(path, content, container, expected_hash, None)
+            .await
+    }
+
+    /// 只改权限，不碰内容（内容没变化时也要保证含密钥文件的 600）。
+    pub async fn ensure_mode(
+        &self,
+        path: &str,
+        container: Option<&str>,
+        mode: &str,
+    ) -> Result<(), String> {
+        let script = format!("chmod {} {}", mode, shell_quote(path));
+        let cmd = match container {
+            None => format!("sh -c {}", shell_quote(&script)),
+            Some(c) => {
+                let ops = super::docker::DockerExecFileOps::new(&self.channel, c)?;
+                format!(
+                    "docker exec {} sh -c {}",
+                    ops.container,
+                    shell_quote(&script)
+                )
+            }
+        };
+        exec_command_raw(&self.channel, &cmd).await.map(|_| ())
+    }
+
+    /// 与 [`Self::write_settings_with_backup`] 相同，额外在替换后设置文件权限。
+    /// 含密钥的配置（`~/.dsh/.credentials.yaml` 等）远端必须 600：DSH 等应用会直接
+    /// 拒绝加载「其他用户可读」的凭据文件，本机 `atomic_write_private` 也是这个模式。
+    pub async fn write_settings_with_backup_mode(
+        &self,
+        path: &str,
+        content: &str,
+        container: Option<&str>,
+        expected_hash: Option<&str>,
+        mode: Option<&str>,
+    ) -> Result<(), String> {
         use base64::Engine as _;
         let b64 = base64::engine::general_purpose::STANDARD.encode(content.as_bytes());
         let parent = match path.rsplit_once('/') {
@@ -363,13 +400,18 @@ impl RemoteSession {
             ),
             _ => String::new(),
         };
+        let chmod = match mode {
+            Some(mode) => format!(" && chmod {} {}", mode, shell_quote(path)),
+            None => String::new(),
+        };
         let script = format!(
-            "{guard}[ -f {p} ] && cp {p} {bak}; mkdir -p {parent} && base64 -d > {tmp} && mv {tmp} {p} || rm -f {tmp}; echo ATOMIC_OK",
+            "{guard}[ -f {p} ] && cp {p} {bak}; mkdir -p {parent} && (base64 -d > {tmp} && mv {tmp} {p}{chmod}) || rm -f {tmp}; echo ATOMIC_OK",
             guard = hash_guard,
             p = shell_quote(path),
             bak = shell_quote(&format!("{path}.bak")),
             parent = shell_quote(parent),
             tmp = shell_quote(&tmp),
+            chmod = chmod,
         );
         let out = match container {
             // 宿主机：强制 sh -c（不依赖远端默认 login shell）
@@ -493,9 +535,7 @@ fn resolve_ssh_config(alias: &str) -> Option<SshConfigEntry> {
                 continue;
             }
             match key.as_str() {
-                "hostname" if entry.hostname.is_none() => {
-                    entry.hostname = Some(value.to_string())
-                }
+                "hostname" if entry.hostname.is_none() => entry.hostname = Some(value.to_string()),
                 "port" if entry.port.is_none() => entry.port = value.parse().ok(),
                 "user" if entry.user.is_none() => entry.user = Some(value.to_string()),
                 "identityfile" if entry.identity_file.is_none() => {
@@ -593,19 +633,16 @@ fn parse_jump_spec(spec: &str) -> (String, Option<String>, Option<u16>) {
     let (host, port) = if let Some(rest) = host_port.strip_prefix('[') {
         match rest.split_once(']') {
             Some((addr, after)) => {
-                let port = after
-                    .strip_prefix(':')
-                    .and_then(|p| p.parse::<u16>().ok());
+                let port = after.strip_prefix(':').and_then(|p| p.parse::<u16>().ok());
                 (format!("[{addr}]"), port)
             }
             None => (host_port.to_string(), None),
         }
     } else {
         match host_port.rsplit_once(':') {
-            Some((host, port_text)) if !host.contains(':') => (
-                host.to_string(),
-                port_text.parse::<u16>().ok(),
-            ),
+            Some((host, port_text)) if !host.contains(':') => {
+                (host.to_string(), port_text.parse::<u16>().ok())
+            }
             _ => (host_port.to_string(), None),
         }
     };
@@ -657,10 +694,7 @@ async fn authenticate_channel(
             let auth = channel
                 .authenticate_publickey(
                     username,
-                    russh::keys::PrivateKeyWithHashAlg::new(
-                        std::sync::Arc::new(key),
-                        rsa_hash,
-                    ),
+                    russh::keys::PrivateKeyWithHashAlg::new(std::sync::Arc::new(key), rsa_hash),
                 )
                 .await
                 .map_err(|e| format!("认证失败: {e}"))?;
@@ -748,23 +782,16 @@ pub(crate) async fn connect_fresh(
                     .map_err(|e| {
                         format!("跳板机 {jump_display} 转发到 {host_display} 失败: {e}")
                     })?;
-                let target = client::connect_stream(
-                    config.clone(),
-                    forwarded.into_stream(),
-                    RemoteHandler,
-                )
-                .await
-                .map_err(|e| format!("经跳板机连接 {host_display} 失败: {e}"))?;
+                let target =
+                    client::connect_stream(config.clone(), forwarded.into_stream(), RemoteHandler)
+                        .await
+                        .map_err(|e| format!("经跳板机连接 {host_display} 失败: {e}"))?;
                 jump_keepalive = Some(jump);
                 target
             }
-            _ => client::connect(
-                config,
-                (params.host.as_str(), params.port),
-                RemoteHandler,
-            )
-            .await
-            .map_err(|e| format!("SSH 连接失败 {host_display}: {e}"))?,
+            _ => client::connect(config, (params.host.as_str(), params.port), RemoteHandler)
+                .await
+                .map_err(|e| format!("SSH 连接失败 {host_display}: {e}"))?,
         };
 
         authenticate_channel(

@@ -33,7 +33,11 @@ async fn read_text(
         .unwrap_or_default())
 }
 
-/// 列出远端参与写入的 profile（web/desktop 总是；其余按文件是否存在）。
+/// 列出远端参与写入的 profile（web/desktop 总是；其余按 profile 是否已初始化）。
+///
+/// 判据是 profile 目录里的 `cordis.yml`（DSH 初始化 profile 时一定会写它），而不是
+/// `cordis.patch.yml`：用户从没改过补丁层的 profile 只有模板注释/`[]`，但那也是
+/// 真实存在的 profile，供应商必须写进去，CLI 才看得到。
 pub async fn remote_dsh_profiles(
     session: &RemoteSession,
     container: Option<&str>,
@@ -41,15 +45,16 @@ pub async fn remote_dsh_profiles(
 ) -> Vec<String> {
     let mut out = Vec::new();
     for profile in TARGET_PROFILES {
-        let path = remote_dsh_profile_path(root, profile);
-        if matches!(profile, "web" | "desktop")
-            || session
-                .read_remote_text(&path, container)
-                .await
-                .ok()
-                .flatten()
-                .is_some()
-        {
+        let initialized = session
+            .read_remote_text(
+                &format!("{root}/{DSH_REMOTE_DIR}/profiles/{profile}/cordis.yml"),
+                container,
+            )
+            .await
+            .ok()
+            .flatten()
+            .is_some();
+        if matches!(profile, "web" | "desktop") || initialized {
             out.push(profile.to_string());
         }
     }
@@ -121,11 +126,30 @@ pub async fn apply_dsh_provider_settings(
             .map_err(|e| format!("DSH 供应商配置不合法: {e}"))?;
 
     let profiles = remote_dsh_profiles(session, container, root).await;
+    // 切换后要同步的默认模型：DSH 的模型 id 在 native 的 models 数组里。
+    let selected_model = native
+        .get("models")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|models| models.first())
+        .and_then(|model| model.get("id"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
     for profile in &profiles {
         let path = remote_dsh_profile_path(root, profile);
-        let text = read_text(session, container, &path).await?;
-        let updated = crate::dsh_config::update_provider(&text, provider_id, Some(native.clone()), false)
-            .map_err(|e| format!("写入远端 {path} 失败: {e}"))?;
+        let mut text = read_text(session, container, &path).await?;
+        if text.trim().is_empty() {
+            // patch 层可以不存在：DSH 把缺失/空文件当空列表，补一个 `[]` 才能走官方
+            // `replace_entry` 的「插入入口」分支。
+            text = "[]\n".to_string();
+        }
+        let updated =
+            crate::dsh_config::update_provider(&text, provider_id, Some(native.clone()), false)
+                .map_err(|e| format!("写入远端 {path} 失败: {e}"))?;
+        let updated = match &selected_model {
+            Some(model) => crate::dsh_config::set_default_model(&updated, provider_id, model)
+                .map_err(|e| format!("写入远端 {path} 的默认模型失败: {e}"))?,
+            None => updated,
+        };
         let updated = crate::dsh_config::restore_headless_credentials_named(
             profile,
             &updated,
@@ -140,18 +164,38 @@ pub async fn apply_dsh_provider_settings(
         }
     }
     if credentials_next != credentials {
+        // 600：DSH 的 credentials-local 拒绝加载其他用户可读的凭据文件
+        // （否则每次启动都报 readable beyond its owner 并退回到“无凭据”）。
         session
-            .write_settings_with_backup(&credentials_path, &credentials_next, container, None)
+            .write_settings_with_backup_mode(
+                &credentials_path,
+                &credentials_next,
+                container,
+                None,
+                Some("600"),
+            )
             .await?;
     }
+    // 内容没变时上面不会重写文件，但旧文件可能是 644；DSH 对凭据文件权限是硬门槛。
+    session
+        .ensure_mode(&credentials_path, container, "600")
+        .await?;
     Ok(EffectReport {
         target: target_name.to_string(),
         provider_name: provider_name.to_string(),
-        current_provider_id: None,
+        current_provider_id: Some(provider_id.to_string()),
         conflicts_cleaned: 0,
         notes: vec![
-            format!("已更新远端 {} 个 DSH profile 的 llm-pi-ai 供应商", profiles.len()),
-            "DSH 为累加模式：供应商已加入，可在 DSH 内选择".to_string(),
+            format!(
+                "已更新远端 {} 个 DSH profile 的 llm-pi-ai 供应商",
+                profiles.len()
+            ),
+            match &selected_model {
+                Some(model) => format!(
+                    "已把各 profile 的默认模型切到 {provider_id}/{model}（与在 DSH 内选择等价）"
+                ),
+                None => "供应商没有模型，未改动默认模型".to_string(),
+            },
         ],
         warnings: Vec::new(),
     })

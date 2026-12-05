@@ -54,22 +54,59 @@ pub async fn apply_qoder_provider_settings(
         .read_remote_text(&path, container)
         .await?
         .unwrap_or_default();
-    let text = if text.trim().is_empty() { "{}".to_string() } else { text };
+    let text = if text.trim().is_empty() {
+        "{}".to_string()
+    } else {
+        text
+    };
     let updated = crate::qoder_models::apply_provider_text(&text, provider_id, settings)
         .map_err(|e| format!("Qoder 供应商配置不合法: {e}"))?;
+    let mut text_after = text.clone();
     if let Some(out) = updated {
+        text_after = out;
+    }
+    // 切换 = 让 Qoder 真正用这家：settings.json 的 `model.name` 指向
+    // `<供应商>/<模型>`（Qoder 自己的默认模型写法）。远端没有选择器，切换动作
+    // 直接写同样的值，否则仍走官方 auto/登录态。
+    let selected_model = settings
+        .get("models")
+        .and_then(Value::as_array)
+        .and_then(|models| models.first())
+        .and_then(|model| model.get("model"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let mut selected_note = format!("{label} 没有可用的模型，未改动默认模型");
+    if let Some(model) = &selected_model {
+        let mut document = crate::qoder_models::parse_settings_text(&text_after)
+            .map_err(|e| format!("解析远端 Qoder settings.json 失败: {e}"))?;
+        let mut next = document.value().clone();
+        if next.get("model").is_none() || !next["model"].is_object() {
+            next["model"] = serde_json::json!({});
+        }
+        next["model"]["name"] = Value::String(format!("{provider_id}/{model}"));
+        document
+            .apply(&mut next)
+            .map_err(|e| format!("写入远端 Qoder 默认模型失败: {e}"))?;
+        let out = document
+            .validated_source()
+            .map_err(|e| format!("序列化远端 Qoder settings.json 失败: {e}"))?;
+        text_after = out;
+        selected_note = format!("已把默认模型切到 {provider_id}/{model}（与在 Qoder 内选择等价）");
+    }
+    if text_after != text {
         session
-            .write_settings_with_backup(&path, &out, container, None)
+            .write_settings_with_backup_mode(&path, &text_after, container, None, Some("600"))
             .await?;
     }
+    session.ensure_mode(&path, container, "600").await?;
     Ok(EffectReport {
         target: target_name.to_string(),
         provider_name: provider_name.to_string(),
-        current_provider_id: None,
+        current_provider_id: Some(provider_id.to_string()),
         conflicts_cleaned: 0,
         notes: vec![
             format!("已更新远端 {path} 的 providers.{provider_id}"),
-            format!("{label} 为累加模式：供应商已加入，可在 Qoder 内选择模型"),
+            selected_note,
         ],
         warnings: Vec::new(),
     })

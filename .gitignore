@@ -16,3 +16,6 @@ Thumbs.db
 
 # 本会话的 worktree（不进版本库）
 .claude/
+
+# 本地推送辅助脚本（凭据读取，不入库）
+_askpass.*
