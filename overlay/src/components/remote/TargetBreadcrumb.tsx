@@ -32,6 +32,12 @@ interface TargetBreadcrumbProps {
   /** 下拉打开时刷新主机列表（在远程主机页禁用/删除后，下拉里立刻同步） */
   onRefreshServers?: () => void;
   /**
+   * 只读「本机」态：该应用没有远程概念（如 Claude Code Desktop），
+   * 仍然占位渲染成和选择器一样大小的分段胶囊，只是不可点、不弹下拉。
+   * 目的：保持侧栏这一行高度恒定，切应用时下面的应用列表不会上下跳。
+   */
+  lockedLocal?: boolean;
+  /**
    * 目标切换的接管点：把「这次切换要执行的赋值」交给父级。
    * 父级可以借此先做未保存修改确认，并关掉属于旧目标的编辑面板。
    * 未提供时直接执行（独立渲染 / 测试场景）。
@@ -59,6 +65,7 @@ export function TargetBreadcrumb({
   hostsOnline,
   onProbeHosts,
   onRefreshServers,
+  lockedLocal = false,
   onTargetChangeRequest,
 }: TargetBreadcrumbProps) {
   const { t } = useTranslation();
@@ -133,6 +140,48 @@ export function TargetBreadcrumb({
   // 不能撑破侧栏（否则被 nav 的 overflow-hidden 裁掉）。
   const segmentCls =
     "inline-flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[5px] px-2.5 text-caption font-medium text-fg-2 transition-[background-color,color,scale] hover:text-fg-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.96]";
+
+  // 只读「本机」：尺寸与正常选择器一致（保证侧栏高度恒定），但外观要一眼看出
+  // 「这里不可用」——灰字 + 虚线描边 + 降低不透明度，而不是看起来像可点的选中态。
+  // Claude Code Desktop 只有本机形态（官方也没有远程概念）；保留这一行是为了
+  // 让侧栏高度恒定 —— 否则切到该应用时目标行整行消失，下面应用列表会上下跳。
+  if (lockedLocal) {
+    const lockedLabel = t("remote.targetLocal", { defaultValue: "本机" });
+    const lockedTip = t("remote.targetLocalOnly", {
+      defaultValue: "该应用仅支持本机",
+    });
+    if (collapsed) {
+      return (
+        <HoverTip content={lockedTip} side="right" disableHoverableContent>
+          <div
+            aria-disabled="true"
+            aria-label={lockedLabel}
+            className="mx-auto flex h-8 w-12 shrink-0 cursor-not-allowed items-center justify-center rounded-control text-fg-3 opacity-60"
+          >
+            <Laptop className="h-5 w-5" />
+          </div>
+        </HoverTip>
+      );
+    }
+    return (
+      <div className="inline-flex h-7 w-full min-w-0 items-stretch rounded-[8px] bg-subtle p-[3px]">
+        <HoverTip content={lockedTip} disableHoverableContent>
+          <div
+            aria-disabled="true"
+            aria-label={lockedLabel}
+            className={cn(
+              segmentCls,
+              "cursor-not-allowed border border-dashed border-border bg-transparent text-fg-3 opacity-70 hover:text-fg-3 active:scale-100",
+            )}
+          >
+            <Laptop className="h-3.5 w-3.5 shrink-0" />
+            <span className="min-w-0 truncate">{lockedLabel}</span>
+          </div>
+        </HoverTip>
+      </div>
+    );
+  }
+
 
   // 下拉条目：比官方菜单再紧凑一档（选择器是窄控件，不需要菜单那么高的行）。
   //  - 字 text-caption(12px)：基类自带 text-sm，twMerge 不把两者当同一组去重，
