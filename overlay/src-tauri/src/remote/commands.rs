@@ -81,7 +81,7 @@ async fn current_proxy_port(
         }
         _ => {
             let config = db
-                .get_proxy_config()
+                .get_global_proxy_config()
                 .await
                 .map_err(|e| format!("获取代理配置失败: {e}"))?;
             config.listen_port
@@ -672,10 +672,18 @@ pub(crate) async fn exit_all_remote_route(state: &AppState) -> Vec<String> {
 /// 本机任一 app 接管 || 任一 host 任一 app 远端接管（含容器目标的 per-container 开关）。
 /// pub(crate)：供 lib.rs 启动恢复时判断「远端是否有接管意图」复用。
 pub(crate) async fn any_route_consumer(state: &AppState) -> bool {
-    match state.db.is_live_takeover_active().await {
-        Ok(true) => return true,
-        Ok(false) => {}
-        Err(e) => log::warn!("[remote] 检查本机接管状态失败: {e}"),
+    let local_takeover = crate::mode::current::proxy_flags([
+        crate::app_config::AppType::Claude,
+        crate::app_config::AppType::Codex,
+        crate::app_config::AppType::Gemini,
+        crate::app_config::AppType::GrokBuild,
+        crate::app_config::AppType::ClaudeDesktop,
+        crate::app_config::AppType::Agy,
+    ])
+    .iter()
+    .any(|&active| active);
+    if local_takeover {
+        return true;
     }
     match state.db.list_remote_hosts() {
         Ok(hosts) => hosts
@@ -821,6 +829,17 @@ fn remote_app_config_path(app: &str, home: &str) -> Option<String> {
         "hermes" => format!("{home}/.hermes/config.yaml"),
         "pi" => format!("{home}/.pi/agent/models.json"),
         "mcode" => format!("{home}/.minimax/config.yaml"),
+        "kimi" => format!("{home}/.kimi-code/config.toml"),
+        "dsh" => format!("{home}/.dsh/profiles/web/cordis.patch.yml"),
+        "omp" => format!("{home}/.omp/agent/models.yml"),
+        "copilot" => format!("{home}/.copilot/providers.json"),
+        "workbuddy" => format!("{home}/.workbuddy/models.json"),
+        "codebuddy" => format!("{home}/.codebuddy/models.json"),
+        "zcode" => format!("{home}/.zcode/v2/provider_config.json"),
+        "qoder" => format!("{home}/.qoder/settings.json"),
+        // Antigravity 的供应商网关在 config/config.json；settings.json 是它自己的模型选择，
+        // 写错文件会看起来「切换成功但实际没生效」。
+        "agy" => format!("{home}/.gemini/config/config.json"),
         _ => return None,
     };
     Some(path)
@@ -982,6 +1001,78 @@ pub async fn remove_remote_provider_from_live(
                     .await?;
             }
             Ok(())
+        }
+        "kimi" => {
+            crate::remote::kimi::remove_kimi_provider(
+                &session,
+                container.as_deref(),
+                &root,
+                &provider_id,
+            )
+            .await
+        }
+        "workbuddy" => {
+            crate::remote::workbuddy::remove_workbuddy_provider(
+                &session,
+                container.as_deref(),
+                &root,
+                &provider_id,
+            )
+            .await
+        }
+        "codebuddy" => {
+            crate::remote::codebuddy::remove_codebuddy_provider(
+                &session,
+                container.as_deref(),
+                &root,
+                &provider_id,
+            )
+            .await
+        }
+        "zcode" => {
+            crate::remote::zcode::remove_zcode_provider(
+                &session,
+                container.as_deref(),
+                &root,
+                &provider_id,
+            )
+            .await
+        }
+        "omp" => {
+            crate::remote::omp::remove_omp_provider(
+                &session,
+                container.as_deref(),
+                &root,
+                &provider_id,
+            )
+            .await
+        }
+        "copilot" => {
+            crate::remote::copilot::remove_copilot_provider(
+                &session,
+                container.as_deref(),
+                &root,
+                &provider_id,
+            )
+            .await
+        }
+        "qoder" => {
+            crate::remote::qoder::remove_qoder_provider(
+                &session,
+                container.as_deref(),
+                &root,
+                &provider_id,
+            )
+            .await
+        }
+        "dsh" => {
+            crate::remote::dsh::remove_dsh_provider(
+                &session,
+                container.as_deref(),
+                &root,
+                &provider_id,
+            )
+            .await
         }
         other => {
             return Err(format!(
@@ -1751,10 +1842,13 @@ async fn provider_from_pool(
     provider_id: &str,
 ) -> Option<crate::provider::Provider> {
     let Some(source_host_id) = source_host_id else {
+        let Ok(app_type) = <crate::app_config::AppType as std::str::FromStr>::from_str(app) else {
+            return None;
+        };
         return state
             .db
             .as_ref()
-            .get_provider_by_id(provider_id, app)
+            .get_provider_by_id(provider_id, &app_type)
             .ok()
             .flatten();
     };
@@ -2782,6 +2876,25 @@ pub async fn list_remote_sessions_all(
         ("gemini", vec![format!("{home}/.gemini/tmp")]),
         ("openclaw", vec![format!("{home}/.openclaw/agents")]),
         ("pi", vec![format!("{home}/.pi/agent/sessions")]),
+        ("kimi", vec![format!("{home}/.kimi-code")]),
+        ("workbuddy", vec![format!("{home}/.workbuddy/projects")]),
+        ("codebuddy", vec![format!("{home}/.codebuddy/projects")]),
+        ("copilot", vec![format!("{home}/.copilot/session-state")]),
+        (
+            "omp",
+            vec![
+                format!("{home}/.omp/agent/sessions"),
+                format!("{home}/.local/share/omp/sessions"),
+            ],
+        ),
+        ("dsh", vec![format!("{home}/.dsh/sessions")]),
+        (
+            "qoder",
+            vec![
+                format!("{home}/.qoder/projects"),
+                format!("{home}/.qoder-cn/projects"),
+            ],
+        ),
     ];
 
     let mut all_sessions: Vec<crate::session_manager::SessionMeta> = Vec::new();
@@ -2796,7 +2909,15 @@ pub async fn list_remote_sessions_all(
                 "gemini" => crate::remote::sessions::scan_gemini_fs(&target, root).await,
                 "openclaw" => crate::remote::sessions::scan_openclaw_fs(&target, root).await,
                 "pi" => crate::remote::sessions::scan_pi_fs(&target, root).await,
-                _ => unreachable!(),
+                "kimi" => crate::remote::sessions::scan_kimi_fs(&target, root).await,
+                "workbuddy" => crate::remote::sessions::scan_workbuddy_fs(&target, root).await,
+                "codebuddy" => crate::remote::sessions::scan_codebuddy_fs(&target, root).await,
+                "copilot" => crate::remote::sessions::scan_copilot_fs(&target, root).await,
+                "omp" => crate::remote::sessions::scan_omp_fs(&target, root).await,
+                "dsh" => crate::remote::sessions::scan_dsh_fs(&target, root).await,
+                "qoder" => crate::remote::sessions::scan_qoder_fs(&target, root).await,
+                // 兜底：新增应用没有专用解析器时返回空，不 panic（官方会话格式需要单独适配）
+                _ => Vec::new(),
             };
             all_sessions.extend(sessions);
         }
@@ -3162,6 +3283,72 @@ pub async fn get_remote_session_messages(
                 content.as_bytes(),
             ))
         }
+        "kimi" => {
+            let content = target
+                .read_text_optional(&source_path)
+                .await?
+                .unwrap_or_default();
+            crate::session_manager::providers::kimi::load_messages_from_content(content.as_bytes())
+        }
+        "workbuddy" => {
+            let content = target
+                .read_text_optional(&source_path)
+                .await?
+                .unwrap_or_default();
+            crate::session_manager::providers::workbuddy::load_messages_from_content(
+                content.as_bytes(),
+            )
+        }
+        "codebuddy" => {
+            let content = target
+                .read_text_optional(&source_path)
+                .await?
+                .unwrap_or_default();
+            crate::session_manager::providers::codebuddy::load_messages_from_content(
+                content.as_bytes(),
+            )
+        }
+        "copilot" => {
+            let content = target
+                .read_text_optional(&source_path)
+                .await?
+                .unwrap_or_default();
+            crate::session_manager::providers::copilot::load_messages_from_content(
+                content.as_bytes(),
+            )
+        }
+        "qoder" => {
+            let content = target
+                .read_text_optional(&source_path)
+                .await?
+                .unwrap_or_default();
+            Ok(crate::session_manager::providers::claude::parse_messages_from_content(
+                content.as_bytes(),
+                std::path::PathBuf::from(&source_path).with_extension(""),
+            ))
+        }
+        "omp" => {
+            let content = target
+                .read_text_optional(&source_path)
+                .await?
+                .unwrap_or_default();
+            crate::session_manager::providers::pi::parse_messages_from_content_with(
+                &crate::session_manager::providers::omp::OMP,
+                &content,
+            )
+        }
+        "dsh" => {
+            let bytes = target
+                .read_bytes_optional(&source_path)
+                .await?
+                .unwrap_or_default();
+            let data = if source_path.ends_with(".zstd") {
+                crate::session_manager::providers::dsh::decode_session_bytes(&bytes)?
+            } else {
+                bytes
+            };
+            crate::session_manager::providers::dsh::parse_messages_from_content(&data)
+        }
         other => Err(format!("远端会话管理暂不支持应用 {other}（尚未移植）")),
     }
 }
@@ -3341,6 +3528,13 @@ fn remote_session_root(app: &str, home: &str) -> String {
         "opencode" => format!("{home}/.local/share/opencode/storage"),
         "hermes" => format!("{home}/.hermes"),
         "mcode" => format!("{home}/.minimax"),
+        "kimi" => format!("{home}/.kimi-code/sessions"),
+        "workbuddy" => format!("{home}/.workbuddy/projects"),
+        "codebuddy" => format!("{home}/.codebuddy/projects"),
+        "copilot" => format!("{home}/.copilot/session-state"),
+        "omp" => format!("{home}/.omp/agent/sessions"),
+        "dsh" => format!("{home}/.dsh/sessions"),
+        "qoder" => format!("{home}/.qoder/projects"),
         _ => home.to_string(),
     }
 }
@@ -4083,6 +4277,7 @@ pub(crate) fn installed_skill_from_record(
         name: record.name.clone(),
         description: record.description.clone(),
         directory: record.directory.clone(),
+        repo_host: None,
         repo_owner: record.repo_owner.clone(),
         repo_name: record.repo_name.clone(),
         repo_branch: record.repo_branch.clone(),
@@ -4096,6 +4291,7 @@ pub(crate) fn installed_skill_from_record(
             opencode: record.apps.opencode,
             hermes: record.apps.hermes,
             pi: record.apps.pi,
+            ..Default::default()
         },
         installed_at: record.installed_at,
         content_hash: record.content_hash.clone(),
@@ -4581,7 +4777,7 @@ async fn scan_container_unmanaged_skills(
     };
 
     // 源目录列表
-    let sources: [(&str, &str); 8] = [
+    let sources: &[(&str, &str)] = &[
         ("cc-switch", ".cc-switch/skills"),
         ("claude", ".claude/skills"),
         ("codex", ".codex/skills"),
@@ -4590,6 +4786,17 @@ async fn scan_container_unmanaged_skills(
         ("opencode", ".config/opencode/skills"),
         ("openclaw", ".openclaw/workspace/skills"),
         ("hermes", ".hermes/skills"),
+        ("pi", ".pi/agent/skills"),
+        ("mcode", ".minimax/skills"),
+        ("kimi", ".kimi-code/skills"),
+        ("dsh", ".dsh/skills"),
+        ("agy", ".gemini/config/skills"),
+        ("omp", ".omp/agent/skills"),
+        ("copilot", ".copilot/skills"),
+        ("workbuddy", ".workbuddy/skills"),
+        ("codebuddy", ".codebuddy/skills"),
+        ("zcode", ".zcode/skills"),
+        ("qoder", ".qoder/skills"),
     ];
 
     let mut unmanaged: std::collections::HashMap<
@@ -4597,7 +4804,7 @@ async fn scan_container_unmanaged_skills(
         crate::remote::skill::RemoteUnmanagedSkill,
     > = Default::default();
 
-    for (label, app_rel) in &sources {
+    for (label, app_rel) in sources {
         let src = format!("{root}/{app_rel}");
         let script = format!(
             "for d in {src}/*/; do name=$(basename \"$d\"); case \"$name\" in .*) continue ;; esac; if [ -f \"$d/SKILL.md\" ]; then echo CCSW_NAME:$name; echo CCSW_PATH:$d; cat \"$d/SKILL.md\"; echo CCSW_END; fi; done",
@@ -4766,6 +4973,15 @@ fn cli_binary_for_app(app: &str) -> Option<&'static str> {
         // MiniMax Code 的终端版 CLI 就叫 mcode（官方 release notes 原文），
         // 与桌面版共用 ~/.minimax 数据目录。
         "mcode" => Some("mcode"),
+        "kimi" => Some("kimi"),
+        "dsh" => Some("dsh"),
+        "omp" => Some("omp"),
+        "copilot" => Some("copilot"),
+        "workbuddy" => Some("workbuddy"),
+        "codebuddy" => Some("codebuddy"),
+        "zcode" => Some("zcode"),
+        "qoder" => Some("qodercli"),
+        "agy" => Some("agy"),
         _ => None,
     }
 }

@@ -38,7 +38,7 @@ pub async fn scan_claude_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> 
             continue;
         }
         if let Ok((head, tail)) = fs.read_head_tail_lines(&f, 10, 30).await {
-            if let Some(m) = claude::parse_session_lines(Path::new(&f), head, tail) {
+            if let Some(m) = claude::parse_session_lines(Path::new(&f), head, tail, None) {
                 out.push(m);
             }
         }
@@ -58,7 +58,7 @@ pub async fn scan_codex_fs<F: FileOps>(
     let mut out = Vec::new();
     for f in files {
         if let Ok((head, tail)) = fs.read_head_tail_lines(&f, 10, 30).await {
-            if let Some(m) = codex::parse_session_lines(
+            if let Some(m) = codex::parse_session_lines_from_parts(
                 Path::new(&f),
                 head,
                 tail,
@@ -182,6 +182,257 @@ pub async fn scan_pi_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
     out
 }
 
+/// WorkBuddy：`<projects>/<project>/*.jsonl`（顶层文件才是会话），整份文本解析。
+pub async fn scan_workbuddy_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
+    use crate::session_manager::providers::workbuddy;
+    let mut out = Vec::new();
+    let Ok(projects) = fs.read_dir(root).await else {
+        return out;
+    };
+    for project in projects {
+        if !project.is_dir {
+            continue;
+        }
+        let Ok(entries) = fs.read_dir(&project.path).await else {
+            continue;
+        };
+        for entry in entries {
+            if entry.is_dir || !entry.name.ends_with(".jsonl") {
+                continue;
+            }
+            if let Ok(Some(text)) = fs.read_bytes_optional(&entry.path).await {
+                if let Some(meta) =
+                    workbuddy::parse_session_from_content(Path::new(&entry.path), &text)
+                {
+                    out.push(meta);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// CodeBuddy：`<projects>/<project>/*.jsonl`，首尾行解析。
+pub async fn scan_codebuddy_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
+    use crate::session_manager::providers::codebuddy;
+    let mut out = Vec::new();
+    let Ok(projects) = fs.read_dir(root).await else {
+        return out;
+    };
+    for project in projects {
+        if !project.is_dir {
+            continue;
+        }
+        let Ok(entries) = fs.read_dir(&project.path).await else {
+            continue;
+        };
+        for entry in entries {
+            if entry.is_dir || !entry.name.ends_with(".jsonl") {
+                continue;
+            }
+            if let Ok((head, tail)) = fs.read_head_tail_lines(&entry.path, 60, 40).await {
+                if let Some(meta) = codebuddy::parse_session_from_parts(
+                    Path::new(&entry.path),
+                    &head,
+                    &tail,
+                ) {
+                    out.push(meta);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Copilot：`<session-state>/<id>/events.jsonl` + `workspace.yaml`。
+pub async fn scan_copilot_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
+    use crate::session_manager::providers::copilot;
+    let mut out = Vec::new();
+    let Ok(dirs) = fs.read_dir(root).await else {
+        return out;
+    };
+    for dir in dirs {
+        if !dir.is_dir {
+            continue;
+        }
+        let events = format!("{}/events.jsonl", dir.path);
+        let workspace = fs
+            .read_text_optional(&format!("{}/workspace.yaml", dir.path))
+            .await
+            .ok()
+            .flatten();
+        if let Ok((head, tail)) = fs.read_head_tail_lines(&events, 64, 8).await {
+            if let Some(meta) = copilot::parse_session_from_parts(
+                Path::new(&events),
+                &head,
+                &tail,
+                workspace.as_deref(),
+            ) {
+                out.push(meta);
+            }
+        }
+    }
+    out
+}
+
+/// Kimi Code：`<root>/sessions/<workspace>/<session>/state.json` + `agents/main/wire.jsonl`。
+pub async fn scan_kimi_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
+    use crate::session_manager::providers::kimi;
+    let mut out = Vec::new();
+    let sessions_dir = format!("{root}/sessions");
+    let Ok(workspaces) = fs.read_dir(&sessions_dir).await else {
+        return out;
+    };
+    for workspace in workspaces {
+        if !workspace.is_dir {
+            continue;
+        }
+        let Ok(entries) = fs.read_dir(&workspace.path).await else {
+            continue;
+        };
+        for entry in entries {
+            if !entry.is_dir {
+                continue;
+            }
+            let state = match fs
+                .read_text_optional(&format!("{}/state.json", entry.path))
+                .await
+            {
+                Ok(Some(text)) => text,
+                _ => match fs
+                    .read_text_optional(&format!("{}/session-meta/state.json", entry.path))
+                    .await
+                {
+                    Ok(Some(text)) => text,
+                    _ => continue,
+                },
+            };
+            let Ok(state) = serde_json::from_str::<serde_json::Value>(&state) else {
+                continue;
+            };
+            if state.get("archived").and_then(serde_json::Value::as_bool) == Some(true)
+                || state
+                    .pointer("/custom/session_kind")
+                    .and_then(serde_json::Value::as_str)
+                    == Some("child")
+            {
+                continue;
+            }
+            let wire = format!("{}/agents/main/wire.jsonl", entry.path);
+            if !fs.exists(&wire).await {
+                continue;
+            }
+            let mut meta = kimi::meta_from_state(&entry.name, &state);
+            meta.source_path = Some(wire);
+            out.push(meta);
+        }
+    }
+    out
+}
+
+/// DSH：`<sessions>/<project>/<session>/session.vN.jsonl[.zstd]`，每个会话取最高代际。
+pub async fn scan_dsh_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
+    use crate::session_manager::providers::dsh;
+    let mut latest: std::collections::HashMap<String, (u64, String)> = Default::default();
+    for path in fs.list_files_recursive(root).await {
+        let Some(name) = path.rsplit('/').next() else {
+            continue;
+        };
+        let Some(rest) = name.strip_prefix("session.v") else {
+            continue;
+        };
+        let Some((version, _)) = rest
+            .strip_suffix(".jsonl.zstd")
+            .or_else(|| rest.strip_suffix(".jsonl"))
+            .and_then(|value| value.parse::<u64>().ok().map(|v| (v, ())))
+        else {
+            continue;
+        };
+        let Some(parent) = path.rsplit_once('/').map(|(p, _)| p.to_string()) else {
+            continue;
+        };
+        latest
+            .entry(parent)
+            .and_modify(|slot| {
+                if version > slot.0 {
+                    *slot = (version, path.clone());
+                }
+            })
+            .or_insert((version, path.clone()));
+    }
+    let mut out = Vec::new();
+    for (_, (_, path)) in latest {
+        let Ok(Some(bytes)) = fs.read_bytes_optional(&path).await else {
+            continue;
+        };
+        let data = if path.ends_with(".zstd") {
+            match dsh::decode_session_bytes(&bytes) {
+                Ok(data) => data,
+                Err(_) => continue,
+            }
+        } else {
+            bytes
+        };
+        if let Some(meta) = dsh::parse_session_from_content(Path::new(&path), &data) {
+            out.push(meta);
+        }
+    }
+    out
+}
+
+/// OMP：Pi 方言会话树。
+pub async fn scan_omp_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
+    use crate::session_manager::providers::{omp, pi};
+    let files = collect_files_fs(fs, root, |p| p.ends_with(".jsonl")).await;
+    let mut out = Vec::new();
+    for file in files {
+        if let Ok(Some(text)) = fs.read_text_optional(&file).await {
+            if let Ok(mut meta) =
+                pi::parse_session_from_content_with(&omp::OMP, Path::new(&file), &text)
+            {
+                meta.resume_command = None;
+                out.push(meta);
+            }
+        }
+    }
+    out
+}
+
+/// Qoder：会话文件是 Claude 格式，`<projects>/<project>/*.jsonl`。
+pub async fn scan_qoder_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
+    use crate::session_manager::providers::claude;
+    let mut out = Vec::new();
+    let Ok(projects) = fs.read_dir(root).await else {
+        return out;
+    };
+    for project in projects {
+        if !project.is_dir {
+            continue;
+        }
+        let Ok(entries) = fs.read_dir(&project.path).await else {
+            continue;
+        };
+        for entry in entries {
+            if entry.is_dir || !entry.name.ends_with(".jsonl") {
+                continue;
+            }
+            if let Ok((head, tail)) = fs.read_head_tail_lines(&entry.path, 10, 30).await {
+                if let Some(mut meta) = claude::parse_session_lines(
+                    Path::new(&entry.path),
+                    head,
+                    tail,
+                    None,
+                ) {
+                    meta.provider_id = "qoder".into();
+                    meta.resume_command = None;
+                    out.push(meta);
+                }
+            }
+        }
+    }
+    out
+}
+
 // ============================================================================
 // 远端会话「按需取全文 / 图片」（FileOps 泛型）：对齐本机 session_manager::content
 // ============================================================================
@@ -213,6 +464,15 @@ pub async fn resolve_content_ref_fs<F: FileOps>(
             len,
             pointer,
         } => {
+            if app == "dsh" && source_path.ends_with(".zstd") {
+                // DSH 的 JSONL 行区间基于解压后的字节，先解压再取行。
+                let bytes = fs
+                    .read_bytes_optional(source_path)
+                    .await?
+                    .unwrap_or_default();
+                let data = crate::session_manager::providers::dsh::decode_session_bytes(&bytes)?;
+                return slice_jsonl_ref(&data, *offset, u64::from(*len), pointer);
+            }
             // Grok Build：正文在同目录固定名的 chat_history.jsonl；其余 app 就是源本身
             let jsonl = if app == "grokbuild" {
                 let dir = std::path::Path::new(source_path)
@@ -318,6 +578,33 @@ async fn read_jsonl_line_fs<F: FileOps>(
     Ok(line.to_vec())
 }
 
+/// 在已读入内存的 JSONL 字节上按 offset/len 取一行并提取文本（DSH 解压后使用）。
+fn slice_jsonl_ref(
+    data: &[u8],
+    offset: u64,
+    len: u64,
+    pointer: &str,
+) -> Result<String, String> {
+    let start = offset as usize;
+    let end = start
+        .checked_add(len as usize)
+        .filter(|end| *end <= data.len())
+        .ok_or_else(|| STALE.to_string())?;
+    let mut line = &data[start..end];
+    if line.last() == Some(&b'\n') {
+        line = &line[..line.len() - 1];
+    }
+    if line.last() == Some(&b'\r') {
+        line = &line[..line.len() - 1];
+    }
+    if line.is_empty() || line.contains(&b'\n') {
+        return Err(STALE.to_string());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(line).map_err(|_| STALE.to_string())?;
+    crate::session_manager::content::extract_text(&value, pointer)
+}
+
 /// 拼接相对路径并挡 `..` 穿越（远端不做 canonicalize，按组件判断）。
 fn safe_join_fs(base: String, rel_path: &str) -> Result<String, String> {
     use std::path::Component;
@@ -420,7 +707,44 @@ pub async fn delete_session_fs<F: FileOps>(
             fs.remove_file(source_path).await?;
         }
         // codex / openclaw / pi / hermes(JSONL)：单文件即会话
-        "codex" | "openclaw" | "pi" | "hermes" => {
+        "codex" | "openclaw" | "pi" | "hermes" | "workbuddy" | "codebuddy" | "omp" => {
+            fs.remove_file(source_path).await?;
+        }
+        // kimi：sourcePath 是 <session>/agents/main/wire.jsonl，删整个会话目录
+        "kimi" => {
+            let dir = Path::new(source_path)
+                .ancestors()
+                .nth(3)
+                .map(|p| p.to_string_lossy().to_string())
+                .ok_or_else(|| format!("无效的会话路径: {source_path}"))?;
+            fs.remove_dir_all(&dir).await?;
+        }
+        // copilot：sourcePath 是 <session>/events.jsonl，删整个会话目录
+        "copilot" => {
+            let dir = Path::new(source_path)
+                .parent()
+                .map(|p| p.to_string_lossy().to_string())
+                .ok_or_else(|| format!("无效的会话路径: {source_path}"))?;
+            fs.remove_dir_all(&dir).await?;
+        }
+        // dsh：sourcePath 是 <session>/session.vN.jsonl[.zstd]，删整个会话目录
+        "dsh" => {
+            let dir = Path::new(source_path)
+                .parent()
+                .map(|p| p.to_string_lossy().to_string())
+                .ok_or_else(|| format!("无效的会话路径: {source_path}"))?;
+            fs.remove_dir_all(&dir).await?;
+        }
+        // qoder：Claude 格式，同 stem 的子代理目录一并删
+        "qoder" => {
+            if let Some(stem) = Path::new(source_path).file_stem() {
+                if let Some(parent) = Path::new(source_path).parent() {
+                    let sibling = parent.join(stem).to_string_lossy().to_string();
+                    if fs.is_dir(&sibling).await {
+                        fs.remove_dir_all(&sibling).await?;
+                    }
+                }
+            }
             fs.remove_file(source_path).await?;
         }
         other => {

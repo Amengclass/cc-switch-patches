@@ -71,6 +71,24 @@ pub struct RemoteSkillApps {
     pub pi: bool,
     #[serde(default)]
     pub mcode: bool,
+    #[serde(default)]
+    pub kimi: bool,
+    #[serde(default)]
+    pub dsh: bool,
+    #[serde(default)]
+    pub agy: bool,
+    #[serde(default)]
+    pub omp: bool,
+    #[serde(default)]
+    pub copilot: bool,
+    #[serde(default)]
+    pub workbuddy: bool,
+    #[serde(default)]
+    pub codebuddy: bool,
+    #[serde(default)]
+    pub zcode: bool,
+    #[serde(default)]
+    pub qoder: bool,
 }
 
 impl RemoteSkillApps {
@@ -85,6 +103,15 @@ impl RemoteSkillApps {
             "hermes" => self.hermes = enabled,
             "pi" => self.pi = enabled,
             "mcode" => self.mcode = enabled,
+            "kimi" => self.kimi = enabled,
+            "dsh" => self.dsh = enabled,
+            "agy" => self.agy = enabled,
+            "omp" => self.omp = enabled,
+            "copilot" => self.copilot = enabled,
+            "workbuddy" => self.workbuddy = enabled,
+            "codebuddy" => self.codebuddy = enabled,
+            "zcode" => self.zcode = enabled,
+            "qoder" => self.qoder = enabled,
             _ => {}
         }
     }
@@ -113,6 +140,8 @@ pub struct RemoteSkillRecord {
     pub repo_owner: Option<String>,
     #[serde(default)]
     pub repo_name: Option<String>,
+    #[serde(default)]
+    pub repo_host: Option<String>,
     #[serde(default)]
     pub repo_branch: Option<String>,
     /// README 或文档链接。
@@ -238,6 +267,16 @@ const APP_SKILLS_DIRS: &[&str] = &[
     ".openclaw/workspace/skills",
     ".hermes/skills",
     ".pi/agent/skills",
+    ".minimax/skills",
+    ".kimi-code/skills",
+    ".dsh/skills",
+    ".gemini/config/skills",
+    ".omp/agent/skills",
+    ".copilot/skills",
+    ".workbuddy/skills",
+    ".codebuddy/skills",
+    ".zcode/skills",
+    ".qoder/skills",
 ];
 
 /// 按 apps 开关过滤出要同步的应用目录。
@@ -252,6 +291,15 @@ fn enabled_app_dirs(apps: &RemoteSkillApps) -> Vec<&'static str> {
         (".hermes/skills", apps.hermes),
         (".pi/agent/skills", apps.pi),
         (".minimax/skills", apps.mcode),
+        (".kimi-code/skills", apps.kimi),
+        (".dsh/skills", apps.dsh),
+        (".gemini/config/skills", apps.agy),
+        (".omp/agent/skills", apps.omp),
+        (".copilot/skills", apps.copilot),
+        (".workbuddy/skills", apps.workbuddy),
+        (".codebuddy/skills", apps.codebuddy),
+        (".zcode/skills", apps.zcode),
+        (".qoder/skills", apps.qoder),
     ];
     map.iter()
         .filter(|(_, enabled)| *enabled)
@@ -373,6 +421,15 @@ pub(crate) fn app_skills_rel(app: &str) -> Option<&'static str> {
         "hermes" => Some(".hermes/skills"),
         "pi" => Some(".pi/agent/skills"),
         "mcode" => Some(".minimax/skills"),
+        "kimi" => Some(".kimi-code/skills"),
+        "dsh" => Some(".dsh/skills"),
+        "agy" => Some(".gemini/config/skills"),
+        "omp" => Some(".omp/agent/skills"),
+        "copilot" => Some(".copilot/skills"),
+        "workbuddy" => Some(".workbuddy/skills"),
+        "codebuddy" => Some(".codebuddy/skills"),
+        "zcode" => Some(".zcode/skills"),
+        "qoder" => Some(".qoder/skills"),
         _ => None,
     }
 }
@@ -420,7 +477,12 @@ pub(crate) fn apply_skill_toggles(
 ) -> Result<(crate::remote::RemoteBulkToggleResult, Vec<String>), String> {
     use crate::remote::{RemoteBulkToggleFailure, RemoteBulkToggleResult};
 
-    let Some(app_rel) = app_skills_rel(app) else {
+    // 已知应用走固定表；官方新增的应用用官方 app_config_dir 推导 `<配置目录>/skills`，
+    // 这样新应用不需要我们再补一行（见 remote::generic）。
+    let Some(app_rel) = app_skills_rel(app)
+        .map(str::to_string)
+        .or_else(|| crate::remote::generic::skills_rel(app))
+    else {
         return Err(format!("未知应用: {app}"));
     };
 
@@ -434,7 +496,7 @@ pub(crate) fn apply_skill_toggles(
                 rec.apps.set_enabled(app, enabled);
                 let dir = rec.directory.clone();
                 scripts.push(build_skill_link_script(
-                    root, ssot_path, app_rel, &dir, enabled, use_copy,
+                    root, ssot_path, &app_rel, &dir, enabled, use_copy,
                 ));
                 succeeded.push(id.clone());
             }
@@ -623,6 +685,28 @@ pub async fn scan_remote_unmanaged_skills<F: FileOps>(
     // 之前漏了 pi：app_skills_rel 有它、扫描来源却没列，导致 Pi 的未管理技能扫不到。
     sources.push((format!("{root}/.pi/agent/skills"), "pi".to_string()));
     sources.push((format!("{root}/.minimax/skills"), "mcode".to_string()));
+    sources.push((format!("{root}/.kimi-code/skills"), "kimi".to_string()));
+    sources.push((format!("{root}/.dsh/skills"), "dsh".to_string()));
+    sources.push((format!("{root}/.gemini/config/skills"), "agy".to_string()));
+    sources.push((format!("{root}/.omp/agent/skills"), "omp".to_string()));
+    sources.push((format!("{root}/.copilot/skills"), "copilot".to_string()));
+    sources.push((format!("{root}/.workbuddy/skills"), "workbuddy".to_string()));
+    sources.push((format!("{root}/.codebuddy/skills"), "codebuddy".to_string()));
+    sources.push((format!("{root}/.zcode/skills"), "zcode".to_string()));
+    sources.push((format!("{root}/.qoder/skills"), "qoder".to_string()));
+
+    // 兜底：官方 `AppType::ALL` 里还没出现在上表的应用，按官方自己的 `app_config_dir`
+    // 推导 `<配置目录>/skills`。官方新增应用时扫描天然覆盖，不用再补一行；
+    // 目录不存在时下面的 exists 判断会自动跳过，不会产生噪声。
+    for app in crate::AppType::all() {
+        let id = app.spec().id;
+        if sources.iter().any(|(_, label)| label == id) {
+            continue;
+        }
+        if let Some(rel) = crate::remote::generic::skills_rel(id) {
+            sources.push((format!("{root}/{rel}"), id.to_string()));
+        }
+    }
 
     let mut unmanaged: HashMap<String, RemoteUnmanagedSkill> = HashMap::new();
 
@@ -700,6 +784,7 @@ pub async fn import_remote_skill_local<F: FileOps>(
 
     let now = chrono::Utc::now().timestamp_millis();
     let record = RemoteSkillRecord {
+        repo_host: None,
         id: uuid::Uuid::new_v4().to_string(),
         name: display_name.unwrap_or_else(|| name.to_string()),
         description,
@@ -790,6 +875,7 @@ pub(crate) fn build_remote_skill_record(
 ) -> RemoteSkillRecord {
     let now = chrono::Utc::now().timestamp_millis();
     RemoteSkillRecord {
+        repo_host: None,
         id: uuid::Uuid::new_v4().to_string(),
         name: display_name.unwrap_or_else(|| name.to_string()),
         description,
@@ -1057,6 +1143,10 @@ pub async fn update_remote_skill_impl<F: FileOps>(
         description: record.description.clone().unwrap_or_default(),
         directory: record.directory.clone(),
         readme_url: record.readme_url.clone(),
+        repo_host: record
+            .repo_host
+            .clone()
+            .unwrap_or_else(|| "github.com".to_string()),
         repo_owner: owner.clone(),
         repo_name: name.clone(),
         repo_branch: branch.clone(),
@@ -1162,6 +1252,10 @@ pub async fn check_remote_skill_updates_impl<F: FileOps>(
             description: record.description.clone().unwrap_or_default(),
             directory: record.directory.clone(),
             readme_url: record.readme_url.clone(),
+            repo_host: record
+                .repo_host
+                .clone()
+                .unwrap_or_else(|| "github.com".to_string()),
             repo_owner: owner.clone(),
             repo_name: name.clone(),
             repo_branch: branch.clone(),
@@ -1359,6 +1453,7 @@ pub async fn restore_remote_skill_backup<F: FileOps>(
     skill.updated_at = 0;
 
     let record = RemoteSkillRecord {
+        repo_host: None,
         id: skill.id.clone(),
         name: skill.name.clone(),
         description: skill.description.clone(),
@@ -1391,6 +1486,7 @@ mod tests {
 
     fn record(id: &str, directory: &str) -> RemoteSkillRecord {
         RemoteSkillRecord {
+            repo_host: None,
             id: id.to_string(),
             name: id.to_string(),
             description: None,

@@ -26,10 +26,9 @@ use super::effect::EffectReport;
 
 /// 是否 additive 模式 app（live 即完整供应商集合）。
 pub fn is_additive_app(app: &str) -> bool {
-    matches!(
-        app,
-        "opencode" | "openclaw" | "hermes" | "pi" | "mcode"
-    )
+    <crate::app_config::AppType as std::str::FromStr>::from_str(app)
+        .map(|app| app.spec().additive)
+        .unwrap_or(false)
 }
 
 /// SSOT 文件路径。
@@ -200,19 +199,15 @@ pub async fn sync_remote_live_into_ssot<F: FileOps>(
         if !auto_import_default && !ssot.providers.is_empty() {
             return Ok((0, Vec::new()));
         }
-        // 已有候选池（含用户手动添加的供应商）→ 不再从 live 导入 default，
-        // 避免切换供应商后 live 配置变化触发重复导入。
-        // 只有空库首次导入时才从 live 拉取 default。
-        if !ssot.providers.is_empty() {
-            return Ok((0, Vec::new()));
-        }
         // 空库首导时把 default 设为 current；已有候选池时保留用户切换的记录
         if ssot.providers.is_empty() {
             ssot.current_provider_id = Some("default".to_string());
         }
-        upsert_provider(&mut ssot.providers, default);
-        write_remote_providers_ssot(fs, root, app, &ssot).await?;
-        Ok((1, Vec::new()))
+        let changed = upsert_provider(&mut ssot.providers, default);
+        if changed {
+            write_remote_providers_ssot(fs, root, app, &ssot).await?;
+        }
+        Ok((usize::from(changed), Vec::new()))
     }
 }
 
@@ -402,6 +397,276 @@ async fn parse_remote_live_providers<F: FileOps>(
                     ..Default::default()
                 });
                 out.push(p);
+            }
+        }
+        "kimi" => {
+            let path = format!("{root}/.kimi-code/config.toml");
+            let Some(text) = fs.read_text_optional(&path).await? else {
+                return Ok(out);
+            };
+            if text.trim().is_empty() {
+                return Ok(out);
+            }
+            let document = match crate::kimi_config::parse_config_text(&text) {
+                Ok(value) => value,
+                Err(e) => {
+                    log::warn!("解析远端 Kimi Code config.toml 失败: {e}");
+                    return Ok(out);
+                }
+            };
+            let models = document.get("models").and_then(Value::as_object);
+            if let Some(providers) = document.get("providers").and_then(Value::as_object) {
+                for (id, provider) in providers {
+                    let related: serde_json::Map<String, Value> = models
+                        .into_iter()
+                        .flatten()
+                        .filter(|(_, model)| {
+                            model.get("provider").and_then(Value::as_str) == Some(id)
+                        })
+                        .map(|(key, model)| (key.clone(), model.clone()))
+                        .collect();
+                    let display_name = provider
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .filter(|name| !name.trim().is_empty())
+                        .unwrap_or(id)
+                        .to_string();
+                    let mut p = Provider::with_id(
+                        id.clone(),
+                        display_name,
+                        json!({ "provider": provider, "models": related }),
+                        None,
+                    );
+                    p.meta = Some(ProviderMeta {
+                        live_config_managed: Some(true),
+                        ..Default::default()
+                    });
+                    out.push(p);
+                }
+            }
+        }
+        "workbuddy" => {
+            let path = format!("{root}/.workbuddy/models.json");
+            let Some(text) = fs.read_text_optional(&path).await? else {
+                return Ok(out);
+            };
+            let document = match crate::workbuddy_config::parse_models_text(&text) {
+                Ok(document) => document,
+                Err(e) => {
+                    log::warn!("解析远端 WorkBuddy models.json 失败: {e}");
+                    return Ok(out);
+                }
+            };
+            match crate::workbuddy_config::providers_from_document(&document) {
+                Ok(providers) => {
+                    for (id, config) in providers {
+                        let display_name = config
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .filter(|name| !name.trim().is_empty())
+                            .unwrap_or(id.as_str())
+                            .to_string();
+                        let mut p = Provider::with_id(id, display_name, config, None);
+                        p.meta = Some(ProviderMeta {
+                            live_config_managed: Some(true),
+                            ..Default::default()
+                        });
+                        out.push(p);
+                    }
+                }
+                Err(e) => log::warn!("解析远端 WorkBuddy 供应商失败: {e}"),
+            }
+        }
+        "codebuddy" => {
+            let path = format!("{root}/.codebuddy/models.json");
+            let Some(text) = fs.read_text_optional(&path).await? else {
+                return Ok(out);
+            };
+            if text.trim().is_empty() {
+                return Ok(out);
+            }
+            match serde_json::from_str::<Value>(&text) {
+                Ok(value) => {
+                    for (id, config) in crate::codebuddy_config::providers_from_document(&value) {
+                        let display_name = config
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .filter(|name| !name.trim().is_empty())
+                            .unwrap_or(id.as_str())
+                            .to_string();
+                        let mut p = Provider::with_id(id, display_name, config, None);
+                        p.meta = Some(ProviderMeta {
+                            live_config_managed: Some(true),
+                            ..Default::default()
+                        });
+                        out.push(p);
+                    }
+                }
+                Err(e) => log::warn!("解析远端 CodeBuddy models.json 失败: {e}"),
+            }
+        }
+        "zcode" => {
+            let path = format!("{root}/.zcode/v2/provider_config.json");
+            let Some(text) = fs.read_text_optional(&path).await? else {
+                return Ok(out);
+            };
+            if text.trim().is_empty() {
+                return Ok(out);
+            }
+            match serde_json::from_str::<Value>(&text) {
+                Ok(value) => {
+                    for (id, config) in crate::zcode_config::providers_from_document(&value) {
+                        let display_name = config
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .filter(|name| !name.trim().is_empty())
+                            .unwrap_or(id.as_str())
+                            .to_string();
+                        let mut p = Provider::with_id(id, display_name, config, None);
+                        p.meta = Some(ProviderMeta {
+                            live_config_managed: Some(true),
+                            ..Default::default()
+                        });
+                        out.push(p);
+                    }
+                }
+                Err(e) => log::warn!("解析远端 ZCode provider_config.json 失败: {e}"),
+            }
+        }
+        "omp" => {
+            let yaml_path = format!("{root}/.omp/agent/models.yaml");
+            let yml_path = format!("{root}/.omp/agent/models.yml");
+            let text = match fs.read_text_optional(&yaml_path).await? {
+                Some(text) => Some(text),
+                None => fs.read_text_optional(&yml_path).await?,
+            };
+            let Some(text) = text else {
+                return Ok(out);
+            };
+            if text.trim().is_empty() {
+                return Ok(out);
+            }
+            match crate::omp_config::providers_from_text(&text) {
+                Ok(providers) => {
+                    for (id, config) in providers {
+                        let display_name = config
+                            .get("displayName")
+                            .or_else(|| config.get("name"))
+                            .and_then(Value::as_str)
+                            .filter(|name| !name.trim().is_empty())
+                            .unwrap_or(id.as_str())
+                            .to_string();
+                        let mut p = Provider::with_id(id, display_name, config, None);
+                        p.meta = Some(ProviderMeta {
+                            live_config_managed: Some(true),
+                            ..Default::default()
+                        });
+                        out.push(p);
+                    }
+                }
+                Err(e) => log::warn!("解析远端 OMP models.yml 失败: {e}"),
+            }
+        }
+        "copilot" => {
+            let path = format!("{root}/.copilot/providers.json");
+            let Some(text) = fs.read_text_optional(&path).await? else {
+                return Ok(out);
+            };
+            if text.trim().is_empty() {
+                return Ok(out);
+            }
+            match serde_json::from_str::<Value>(&text) {
+                Ok(value) => {
+                    for (id, config) in crate::copilot_config::providers_in_document(&value) {
+                        let mut p = Provider::with_id(id.clone(), id, config, None);
+                        p.meta = Some(ProviderMeta {
+                            live_config_managed: Some(true),
+                            ..Default::default()
+                        });
+                        out.push(p);
+                    }
+                }
+                Err(e) => log::warn!("解析远端 Copilot providers.json 失败: {e}"),
+            }
+        }
+        "qoder" => {
+            let global = format!("{root}/.qoder/settings.json");
+            let cn = format!("{root}/.qoder-cn/settings.json");
+            let text = match fs.read_text_optional(&global).await? {
+                Some(text) => Some(text),
+                None => fs.read_text_optional(&cn).await?,
+            };
+            let Some(text) = text else {
+                return Ok(out);
+            };
+            if text.trim().is_empty() {
+                return Ok(out);
+            }
+            match crate::qoder_models::providers_from_text(&text) {
+                Ok(providers) => {
+                    for (id, config) in providers {
+                        let display_name = config
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .filter(|name| !name.trim().is_empty())
+                            .unwrap_or(id.as_str())
+                            .to_string();
+                        let mut p = Provider::with_id(id, display_name, config, None);
+                        p.meta = Some(ProviderMeta {
+                            live_config_managed: Some(true),
+                            ..Default::default()
+                        });
+                        out.push(p);
+                    }
+                }
+                Err(e) => log::warn!("解析远端 Qoder settings.json 失败: {e}"),
+            }
+        }
+        "dsh" => {
+            let credentials = fs
+                .read_text_optional(&format!("{root}/.dsh/.credentials.yaml"))
+                .await?
+                .unwrap_or_default();
+            let mut profiles = vec!["web".to_string(), "desktop".to_string()];
+            for name in ["headless", "acp"] {
+                let path = format!("{root}/.dsh/profiles/{name}/cordis.patch.yml");
+                if fs.exists(&path).await {
+                    profiles.push(name.to_string());
+                }
+            }
+            for (index, profile) in profiles.iter().enumerate() {
+                let path = format!("{root}/.dsh/profiles/{profile}/cordis.patch.yml");
+                let Some(text) = fs.read_text_optional(&path).await? else {
+                    continue;
+                };
+                if text.trim().is_empty() {
+                    continue;
+                }
+                match crate::dsh_config::providers_from_text(&text, &credentials) {
+                    Ok(providers) => {
+                        for (id, config) in providers {
+                            if out.iter().any(|p: &Provider| p.id == id) {
+                                continue;
+                            }
+                            let display_name = config
+                                .get("name")
+                                .and_then(Value::as_str)
+                                .filter(|name| !name.trim().is_empty())
+                                .unwrap_or(id.as_str())
+                                .to_string();
+                            let mut p = Provider::with_id(id, display_name, config, None);
+                            p.meta = Some(ProviderMeta {
+                                live_config_managed: Some(true),
+                                ..Default::default()
+                            });
+                            out.push(p);
+                        }
+                    }
+                    Err(e) if index > 0 => {
+                        log::warn!("跳过无法解析的远端 DSH profile {profile}: {e}");
+                    }
+                    Err(e) => return Err(format!("解析远端 {path} 失败: {e}")),
+                }
             }
         }
         _ => {}
@@ -912,7 +1177,150 @@ pub async fn apply_remote_provider_to_live(
             )
             .await
         }
-        other => Err(format!("远程切换暂不支持应用: {other}")),
+        "agy" => {
+            crate::remote::agy::apply_agy_provider_settings(
+                db,
+                session,
+                container,
+                home,
+                host_name,
+                provider,
+                route_proxy,
+                route_base.as_deref(),
+                port,
+            )
+            .await
+        }
+        "kimi" if provider.category.as_deref() == Some("official") => Err(
+            "Kimi Code 的官方登录卡需要在远端 Kimi Code 内登录，远程暂不能切换官方账号"
+                .to_string(),
+        ),
+        "kimi" => {
+            crate::remote::kimi::apply_kimi_provider_settings(
+                session,
+                container,
+                home,
+                host_name,
+                &provider.name,
+                &provider.settings_config,
+                &provider.id,
+            )
+            .await
+        }
+        "workbuddy" if provider.category.as_deref() == Some("official") => Err(
+            "WorkBuddy 的官方登录卡需要在远端 WorkBuddy 内登录，远程暂不能切换官方账号"
+                .to_string(),
+        ),
+        "workbuddy" => {
+            crate::remote::workbuddy::apply_workbuddy_provider_settings(
+                session,
+                container,
+                home,
+                host_name,
+                &provider.name,
+                &provider.settings_config,
+                &provider.id,
+            )
+            .await
+        }
+        "codebuddy" if provider.category.as_deref() == Some("official") => Err(
+            "CodeBuddy 的官方登录卡需要在远端 CodeBuddy 内登录，远程暂不能切换官方账号"
+                .to_string(),
+        ),
+        "codebuddy" => {
+            crate::remote::codebuddy::apply_codebuddy_provider_settings(
+                session,
+                container,
+                home,
+                host_name,
+                &provider.name,
+                &provider.settings_config,
+                &provider.id,
+            )
+            .await
+        }
+        "copilot" if provider.category.as_deref() == Some("official") => Err(
+            "GitHub Copilot 的官方登录卡需要在远端 Copilot CLI 内登录，远程暂不能切换官方账号"
+                .to_string(),
+        ),
+        "copilot" => {
+            crate::remote::copilot::apply_copilot_provider_settings(
+                session,
+                container,
+                home,
+                host_name,
+                &provider.name,
+                &provider.settings_config,
+                &provider.id,
+            )
+            .await
+        }
+        "zcode" => {
+            crate::remote::zcode::apply_zcode_provider_settings(
+                session,
+                container,
+                home,
+                host_name,
+                &provider.name,
+                &provider.settings_config,
+                &provider.id,
+            )
+            .await
+        }
+        "omp" => {
+            crate::remote::omp::apply_omp_provider_settings(
+                session,
+                container,
+                home,
+                host_name,
+                &provider.name,
+                &provider.settings_config,
+                &provider.id,
+            )
+            .await
+        }
+        "qoder" => {
+            crate::remote::qoder::apply_qoder_provider_settings(
+                session,
+                container,
+                home,
+                host_name,
+                &provider.name,
+                &provider.settings_config,
+                &provider.id,
+            )
+            .await
+        }
+        "dsh" => {
+            crate::remote::dsh::apply_dsh_provider_settings(
+                session,
+                container,
+                home,
+                host_name,
+                &provider.name,
+                &provider.settings_config,
+                &provider.id,
+            )
+            .await
+        }
+        // 官方新增、补丁层还没专门适配的应用：走通用引擎——
+        // 按配置文件扩展名（JSON/TOML/YAML）把 provider 的 settingsConfig 深合并进去，
+        // 只覆盖它给出的键，其余内容原样保留，写前留 .bak。
+        // 结构特殊导致解析/序列化失败时返回明确错误，不会写坏文件。
+        other => {
+            let target =
+                crate::remote::docker::RemoteTarget::new(&session.sftp, &session.channel, container)?;
+            crate::remote::generic::apply_provider_live(
+                &target,
+                home,
+                other,
+                host_name,
+                &provider.name,
+                &provider.settings_config,
+                &provider.id,
+            )
+            .await
+        }
     }?;
     // 隧道未建立而降级直连时，把原因追加进 warnings 让前端以醒目样式提示用户
     let mut report = report;
@@ -1009,6 +1417,132 @@ pub async fn read_remote_live_provider_ids<F: FileOps>(
                 }
                 _ => Vec::new(),
             }
+        }
+        "kimi" => {
+            let path = format!("{root}/.kimi-code/config.toml");
+            match fs.read_text_optional(&path).await? {
+                Some(text) if !text.trim().is_empty() => {
+                    crate::kimi_config::parse_config_text(&text)
+                        .ok()
+                        .and_then(|doc| {
+                            doc.get("providers")
+                                .and_then(Value::as_object)
+                                .map(|p| p.keys().cloned().collect())
+                        })
+                        .unwrap_or_default()
+                }
+                _ => Vec::new(),
+            }
+        }
+        "workbuddy" => {
+            let path = format!("{root}/.workbuddy/models.json");
+            match fs.read_text_optional(&path).await? {
+                Some(text) => crate::workbuddy_config::parse_models_text(&text)
+                    .ok()
+                    .and_then(|doc| crate::workbuddy_config::providers_from_document(&doc).ok())
+                    .map(|providers| providers.into_keys().collect())
+                    .unwrap_or_default(),
+                None => Vec::new(),
+            }
+        }
+        "codebuddy" => {
+            let path = format!("{root}/.codebuddy/models.json");
+            match fs.read_text_optional(&path).await? {
+                Some(text) if !text.trim().is_empty() => serde_json::from_str::<Value>(&text)
+                    .ok()
+                    .map(|value| {
+                        crate::codebuddy_config::providers_from_document(&value)
+                            .into_keys()
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            }
+        }
+        "zcode" => {
+            let path = format!("{root}/.zcode/v2/provider_config.json");
+            match fs.read_text_optional(&path).await? {
+                Some(text) if !text.trim().is_empty() => serde_json::from_str::<Value>(&text)
+                    .ok()
+                    .map(|value| {
+                        crate::zcode_config::providers_from_document(&value)
+                            .into_iter()
+                            .map(|(key, _)| key)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            }
+        }
+        "omp" => {
+            let yaml_path = format!("{root}/.omp/agent/models.yaml");
+            let yml_path = format!("{root}/.omp/agent/models.yml");
+            let text = match fs.read_text_optional(&yaml_path).await? {
+                Some(text) => Some(text),
+                None => fs.read_text_optional(&yml_path).await?,
+            };
+            match text {
+                Some(text) if !text.trim().is_empty() => {
+                    crate::omp_config::providers_from_text(&text)
+                        .map(|providers| providers.into_keys().collect())
+                        .unwrap_or_default()
+                }
+                _ => Vec::new(),
+            }
+        }
+        "copilot" => {
+            let path = format!("{root}/.copilot/providers.json");
+            match fs.read_text_optional(&path).await? {
+                Some(text) if !text.trim().is_empty() => serde_json::from_str::<Value>(&text)
+                    .ok()
+                    .map(|value| {
+                        crate::copilot_config::providers_in_document(&value)
+                            .into_keys()
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            }
+        }
+        "qoder" => {
+            let global = format!("{root}/.qoder/settings.json");
+            let cn = format!("{root}/.qoder-cn/settings.json");
+            let text = match fs.read_text_optional(&global).await? {
+                Some(text) => Some(text),
+                None => fs.read_text_optional(&cn).await?,
+            };
+            match text {
+                Some(text) if !text.trim().is_empty() => {
+                    crate::qoder_models::providers_from_text(&text)
+                        .map(|providers| providers.into_keys().collect())
+                        .unwrap_or_default()
+                }
+                _ => Vec::new(),
+            }
+        }
+        "dsh" => {
+            let credentials = fs
+                .read_text_optional(&format!("{root}/.dsh/.credentials.yaml"))
+                .await?
+                .unwrap_or_default();
+            let mut ids: Vec<String> = Vec::new();
+            for name in ["web", "desktop", "headless", "acp"] {
+                let path = format!("{root}/.dsh/profiles/{name}/cordis.patch.yml");
+                let Some(text) = fs.read_text_optional(&path).await? else {
+                    continue;
+                };
+                if text.trim().is_empty() {
+                    continue;
+                }
+                if let Ok(providers) = crate::dsh_config::providers_from_text(&text, &credentials) {
+                    for id in providers.into_keys() {
+                        if !ids.contains(&id) {
+                            ids.push(id);
+                        }
+                    }
+                }
+            }
+            ids
         }
         _ => Vec::new(),
     };

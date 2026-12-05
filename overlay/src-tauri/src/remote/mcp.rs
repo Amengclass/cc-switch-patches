@@ -43,6 +43,24 @@ pub struct RemoteMcpApps {
     pub hermes: bool,
     #[serde(default)]
     pub mcode: bool,
+    #[serde(default)]
+    pub kimi: bool,
+    #[serde(default)]
+    pub dsh: bool,
+    #[serde(default)]
+    pub agy: bool,
+    #[serde(default)]
+    pub omp: bool,
+    #[serde(default)]
+    pub copilot: bool,
+    #[serde(default)]
+    pub workbuddy: bool,
+    #[serde(default)]
+    pub codebuddy: bool,
+    #[serde(default)]
+    pub zcode: bool,
+    #[serde(default)]
+    pub qoder: bool,
 }
 
 impl RemoteMcpApps {
@@ -73,6 +91,21 @@ impl RemoteMcpApps {
         if self.mcode {
             out.push("mcode");
         }
+        for (enabled, id) in [
+            (self.kimi, "kimi"),
+            (self.dsh, "dsh"),
+            (self.agy, "agy"),
+            (self.omp, "omp"),
+            (self.copilot, "copilot"),
+            (self.workbuddy, "workbuddy"),
+            (self.codebuddy, "codebuddy"),
+            (self.zcode, "zcode"),
+            (self.qoder, "qoder"),
+        ] {
+            if enabled {
+                out.push(id);
+            }
+        }
         out
     }
 
@@ -86,6 +119,15 @@ impl RemoteMcpApps {
             "openclaw" => self.openclaw = enabled,
             "hermes" => self.hermes = enabled,
             "mcode" => self.mcode = enabled,
+            "kimi" => self.kimi = enabled,
+            "dsh" => self.dsh = enabled,
+            "agy" => self.agy = enabled,
+            "omp" => self.omp = enabled,
+            "copilot" => self.copilot = enabled,
+            "workbuddy" => self.workbuddy = enabled,
+            "codebuddy" => self.codebuddy = enabled,
+            "zcode" => self.zcode = enabled,
+            "qoder" => self.qoder = enabled,
             _ => {}
         }
     }
@@ -148,6 +190,36 @@ fn pi_config_path(root: &str) -> String {
 fn mcode_config_path(root: &str) -> String {
     format!("{root}/.minimax/mcp.json")
 }
+fn kimi_config_path(root: &str) -> String {
+    format!("{root}/.kimi-code/mcp.json")
+}
+fn workbuddy_config_path(root: &str) -> String {
+    format!("{root}/.workbuddy/mcp.json")
+}
+fn codebuddy_config_path(root: &str) -> String {
+    format!("{root}/.codebuddy/.mcp.json")
+}
+fn zcode_config_path(root: &str) -> String {
+    format!("{root}/.zcode/cli/config.json")
+}
+fn omp_config_path(root: &str) -> String {
+    format!("{root}/.omp/agent/mcp.json")
+}
+fn copilot_config_path(root: &str) -> String {
+    format!("{root}/.copilot/mcp-config.json")
+}
+fn copilot_settings_path(root: &str) -> String {
+    format!("{root}/.copilot/settings.json")
+}
+fn agy_config_path(root: &str) -> String {
+    format!("{root}/.gemini/config/mcp_config.json")
+}
+fn qoder_global_path(root: &str) -> String {
+    format!("{root}/.qoder/settings.json")
+}
+fn qoder_cn_path(root: &str) -> String {
+    format!("{root}/.qoder-cn/settings.json")
+}
 
 /// 该 app 的配置目录（判断 CLI 是否安装，与 live 配置文件不一定同名）。
 fn app_dir(root: &str, app: &str) -> Option<String> {
@@ -161,6 +233,15 @@ fn app_dir(root: &str, app: &str) -> Option<String> {
         "openclaw" => Some(format!("{root}/.openclaw")),
         "pi" => Some(format!("{root}/.pi")),
         "mcode" => Some(format!("{root}/.minimax")),
+        "kimi" => Some(format!("{root}/.kimi-code")),
+        "dsh" => Some(format!("{root}/.dsh")),
+        "agy" => Some(format!("{root}/.gemini/config")),
+        "omp" => Some(format!("{root}/.omp")),
+        "copilot" => Some(format!("{root}/.copilot")),
+        "workbuddy" => Some(format!("{root}/.workbuddy")),
+        "codebuddy" => Some(format!("{root}/.codebuddy")),
+        "zcode" => Some(format!("{root}/.zcode")),
+        "qoder" => Some(format!("{root}/.qoder")),
         _ => None,
     }
 }
@@ -460,7 +541,24 @@ async fn sync_mcp_to_app_many<F: FileOps>(
         }
         "pi" => json_upsert_many(fs, &pi_config_path(root), "mcpServers", items).await,
         "mcode" => json_upsert_many(fs, &mcode_config_path(root), "mcpServers", items).await,
-        _ => Ok(()),
+        "kimi" => json_upsert_many(fs, &kimi_config_path(root), "mcpServers", items).await,
+        "workbuddy" => workbuddy_upsert_many(fs, &workbuddy_config_path(root), items).await,
+        "codebuddy" => {
+            let path = resolve_codebuddy_mcp_path(fs, root).await;
+            json_upsert_many(fs, &path, "mcpServers", items).await
+        }
+        "zcode" => zcode_upsert_many(fs, &zcode_config_path(root), items).await,
+        "omp" => omp_upsert_many(fs, &omp_config_path(root), items).await,
+        "copilot" => copilot_upsert_many(fs, root, items).await,
+        "agy" => agy_upsert_many(fs, &agy_config_path(root), items).await,
+        "qoder" => {
+            let path = resolve_qoder_settings_path(fs, root).await;
+            qoder_upsert_many(fs, &path, items).await
+        }
+        "dsh" => dsh_upsert_many(fs, root, items).await,
+        // 官方新增、补丁层还没专门适配的应用：通用 JSON `mcpServers` 兜底。
+        // 路径由官方 app_config_dir 推导（见 remote::generic），不需要再维护表。
+        other => crate::remote::generic::upsert_mcp(fs, root, other, items).await,
     }
 }
 
@@ -498,14 +596,32 @@ async fn remove_mcp_from_app_many<F: FileOps>(
         "openclaw" => openclaw_json_remove_many(fs, &openclaw_config_path(root), ids).await,
         "pi" => json_remove_many(fs, &pi_config_path(root), "mcpServers", ids).await,
         "mcode" => json_remove_many(fs, &mcode_config_path(root), "mcpServers", ids).await,
-        _ => Ok(()),
+        "kimi" => json_remove_many(fs, &kimi_config_path(root), "mcpServers", ids).await,
+        "workbuddy" => workbuddy_remove_many(fs, &workbuddy_config_path(root), ids).await,
+        "codebuddy" => {
+            let path = resolve_codebuddy_mcp_path(fs, root).await;
+            json_remove_many(fs, &path, "mcpServers", ids).await
+        }
+        "zcode" => json_remove_many(fs, &zcode_config_path(root), "mcpServers", ids).await,
+        "omp" => omp_remove_many(fs, &omp_config_path(root), ids).await,
+        "copilot" => copilot_remove_many(fs, root, ids).await,
+        "agy" => json_remove_many(fs, &agy_config_path(root), "mcpServers", ids).await,
+        "qoder" => {
+            let path = resolve_qoder_settings_path(fs, root).await;
+            qoder_remove_many(fs, &path, ids).await
+        }
+        "dsh" => dsh_remove_many(fs, root, ids).await,
+        other => crate::remote::generic::remove_mcp(fs, root, other, ids).await,
     }
 }
 
 /// 该 app 是否已安装（配置目录存在）。
 async fn app_installed<F: FileOps>(fs: &F, root: &str, app: &str) -> bool {
+    // 已知应用走固定表；官方新增的应用没有这张表，用通用探测（官方 app_config_dir + 常见约定）。
     let Some(dir) = app_dir(root, app) else {
-        return false;
+        return crate::remote::generic::detect_dir(fs, root, app)
+            .await
+            .is_some();
     };
     // Claude 特殊：~/.claude.json 存在也算初始化
     if app == "claude" {
@@ -837,6 +953,488 @@ fn json_to_yaml(v: &Value) -> Result<serde_yaml::Value, String> {
     serde_yaml::to_value(v).map_err(|e| format!("JSON 转 YAML 失败: {e}"))
 }
 
+// ------------------------------------------------------------------------
+// 新增应用的 live 配置（WorkBuddy / CodeBuddy / ZCode / OMP / Copilot / Agy / Qoder / DSH）
+// ------------------------------------------------------------------------
+
+/// 读取 JSON 文档；缺失/空文件返回空对象。
+async fn read_json_object<F: FileOps>(fs: &F, path: &str) -> Result<Value, String> {
+    match fs.read_text_optional(path).await? {
+        Some(text) if !text.trim().is_empty() => {
+            serde_json::from_str(&text).map_err(|e| format!("解析远端配置失败 {path}: {e}"))
+        }
+        _ => Ok(json!({})),
+    }
+}
+
+/// CodeBuddy 的用户级 MCP 文件按固定顺序取第一个存在的。
+async fn resolve_codebuddy_mcp_path<F: FileOps>(fs: &F, root: &str) -> String {
+    for path in [
+        format!("{root}/.codebuddy/.mcp.json"),
+        format!("{root}/.codebuddy/mcp.json"),
+        format!("{root}/.codebuddy.json"),
+    ] {
+        if fs.exists(&path).await {
+            return path;
+        }
+    }
+    format!("{root}/.codebuddy/.mcp.json")
+}
+
+/// Qoder 的 settings.json：国际版优先，其次国内版。
+async fn resolve_qoder_settings_path<F: FileOps>(fs: &F, root: &str) -> String {
+    let global = qoder_global_path(root);
+    if fs.exists(&global).await {
+        return global;
+    }
+    let cn = qoder_cn_path(root);
+    if fs.exists(&cn).await {
+        return cn;
+    }
+    global
+}
+
+/// WorkBuddy：连接器管理的条目（managedBy=connector）不覆盖。
+async fn workbuddy_upsert_many<F: FileOps>(
+    fs: &F,
+    path: &str,
+    items: &[(String, Value)],
+) -> Result<(), String> {
+    const FIELDS: [&str; 7] = ["type", "command", "args", "env", "cwd", "url", "headers"];
+    let mut root = read_json_object(fs, path).await?;
+    let obj = root
+        .as_object_mut()
+        .ok_or_else(|| format!("{path} 根必须是对象"))?;
+    let servers = obj
+        .entry("mcpServers")
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .ok_or_else(|| format!("{path} 的 mcpServers 必须是对象"))?;
+    for (id, spec) in items {
+        let mut merged = servers.get(id).cloned().unwrap_or_else(|| json!({}));
+        if merged.get("managedBy").and_then(Value::as_str) == Some("connector") {
+            return Err(format!("WorkBuddy MCP '{id}' 由连接器管理，不能在远端覆盖"));
+        }
+        let entry = merged
+            .as_object_mut()
+            .ok_or_else(|| format!("{path} 的 MCP 条目 {id} 必须是对象"))?;
+        for field in FIELDS {
+            entry.remove(field);
+        }
+        entry.remove("disabled");
+        entry.extend(spec.as_object().cloned().unwrap_or_default());
+        servers.insert(id.clone(), merged);
+    }
+    let text = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+    fs.write_text_atomic(path, &text).await
+}
+
+async fn workbuddy_remove_many<F: FileOps>(
+    fs: &F,
+    path: &str,
+    ids: &[String],
+) -> Result<(), String> {
+    let Some(text) = fs.read_text_optional(path).await? else {
+        return Ok(());
+    };
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+    let mut root: Value =
+        serde_json::from_str(&text).map_err(|e| format!("解析远端配置失败 {path}: {e}"))?;
+    let mut changed = false;
+    if let Some(servers) = root.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+        for id in ids {
+            if let Some(entry) = servers.get(id) {
+                if entry.get("managedBy").and_then(Value::as_str) == Some("connector") {
+                    return Err(format!("WorkBuddy MCP '{id}' 由连接器管理，不能在远端移除"));
+                }
+            }
+            changed |= servers.remove(id).is_some();
+        }
+    }
+    if changed {
+        let text = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+        fs.write_text_atomic(path, &text).await?;
+    }
+    Ok(())
+}
+
+/// ZCode：条目里写 `enabled: true`（停用态在远端表现为移除条目）。
+async fn zcode_upsert_many<F: FileOps>(
+    fs: &F,
+    path: &str,
+    items: &[(String, Value)],
+) -> Result<(), String> {
+    let mut converted = Vec::with_capacity(items.len());
+    for (id, spec) in items {
+        let mut spec = spec.clone();
+        if let Some(object) = spec.as_object_mut() {
+            object.insert("enabled".into(), json!(true));
+        }
+        converted.push((id.clone(), spec));
+    }
+    json_upsert_many(fs, path, "mcpServers", &converted).await
+}
+
+/// OMP：mcpServers + enabled 标志 + disabledServers/enabledServers 名单。
+async fn omp_upsert_many<F: FileOps>(
+    fs: &F,
+    path: &str,
+    items: &[(String, Value)],
+) -> Result<(), String> {
+    const FIELDS: [&str; 7] = ["type", "command", "args", "env", "cwd", "url", "headers"];
+    let mut root = read_json_object(fs, path).await?;
+    let obj = root
+        .as_object_mut()
+        .ok_or_else(|| format!("{path} 根必须是对象"))?;
+    {
+        let servers = obj
+            .entry("mcpServers")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or_else(|| format!("{path} 的 mcpServers 必须是对象"))?;
+        for (id, spec) in items {
+            let mut merged = servers.get(id).cloned().unwrap_or_else(|| json!({}));
+            let entry = merged
+                .as_object_mut()
+                .ok_or_else(|| format!("{path} 的 MCP 条目 {id} 必须是对象"))?;
+            for field in FIELDS {
+                entry.remove(field);
+            }
+            entry.extend(spec.as_object().cloned().unwrap_or_default());
+            entry.insert("enabled".into(), json!(true));
+            servers.insert(id.clone(), merged);
+        }
+    }
+    for field in ["disabledServers", "enabledServers"] {
+        if let Some(list) = obj.get_mut(field).and_then(Value::as_array_mut) {
+            list.retain(|value| {
+                value
+                    .as_str()
+                    .is_none_or(|value| !items.iter().any(|(id, _)| id == value))
+            });
+        }
+    }
+    let text = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+    fs.write_text_atomic(path, &text).await
+}
+
+async fn omp_remove_many<F: FileOps>(fs: &F, path: &str, ids: &[String]) -> Result<(), String> {
+    let Some(text) = fs.read_text_optional(path).await? else {
+        return Ok(());
+    };
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+    let mut root: Value =
+        serde_json::from_str(&text).map_err(|e| format!("解析远端配置失败 {path}: {e}"))?;
+    let mut changed = false;
+    if let Some(servers) = root.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+        for id in ids {
+            changed |= servers.remove(id).is_some();
+        }
+    }
+    for field in ["disabledServers", "enabledServers"] {
+        if let Some(list) = root.get_mut(field).and_then(Value::as_array_mut) {
+            let before = list.len();
+            list.retain(|value| value.as_str().is_none_or(|value| !ids.iter().any(|id| id == value)));
+            changed |= list.len() != before;
+        }
+    }
+    if changed {
+        let text = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+        fs.write_text_atomic(path, &text).await?;
+    }
+    Ok(())
+}
+
+/// Copilot：stdio 写作 `type: "local"`；停用名单在 settings.json.disabledMcpServers。
+async fn copilot_upsert_many<F: FileOps>(
+    fs: &F,
+    root: &str,
+    items: &[(String, Value)],
+) -> Result<(), String> {
+    const FIELDS: [&str; 7] = ["type", "command", "args", "env", "cwd", "url", "headers"];
+    let path = copilot_config_path(root);
+    let mut document = read_json_object(fs, &path).await?;
+    {
+        let object = document
+            .as_object_mut()
+            .ok_or_else(|| format!("{path} 根必须是对象"))?;
+        let servers = object
+            .entry("mcpServers")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or_else(|| format!("{path} 的 mcpServers 必须是对象"))?;
+        for (id, spec) in items {
+            let mut merged = servers.get(id).cloned().unwrap_or_else(|| json!({}));
+            let entry = merged
+                .as_object_mut()
+                .ok_or_else(|| format!("{path} 的 MCP 条目 {id} 必须是对象"))?;
+            for field in FIELDS {
+                entry.remove(field);
+            }
+            let mut native = spec.clone();
+            if let Some(native) = native.as_object_mut() {
+                if native.get("type").and_then(Value::as_str) == Some("stdio") {
+                    native.insert("type".into(), json!("local"));
+                }
+                native.entry("tools").or_insert_with(|| json!(["*"]));
+            }
+            entry.extend(native.as_object().cloned().unwrap_or_default());
+            servers.insert(id.clone(), merged);
+        }
+    }
+    let text = serde_json::to_string_pretty(&document).map_err(|e| e.to_string())?;
+    fs.write_text_atomic(&path, &text).await?;
+
+    // 启用即从停用名单移除
+    let settings_path = copilot_settings_path(root);
+    if let Some(text) = fs.read_text_optional(&settings_path).await? {
+        if !text.trim().is_empty() {
+            if let Ok(mut settings) = serde_json::from_str::<Value>(&text) {
+                let mut changed = false;
+                if let Some(list) = settings
+                    .get_mut("disabledMcpServers")
+                    .and_then(Value::as_array_mut)
+                {
+                    let before = list.len();
+                    list.retain(|value| {
+                        value
+                            .as_str()
+                            .is_none_or(|value| !items.iter().any(|(id, _)| id == value))
+                    });
+                    changed = list.len() != before;
+                }
+                if changed {
+                    let out = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+                    fs.write_text_atomic(&settings_path, &out).await?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn copilot_remove_many<F: FileOps>(
+    fs: &F,
+    root: &str,
+    ids: &[String],
+) -> Result<(), String> {
+    let path = copilot_config_path(root);
+    if let Some(text) = fs.read_text_optional(&path).await? {
+        if !text.trim().is_empty() {
+            let mut document: Value =
+                serde_json::from_str(&text).map_err(|e| format!("解析远端配置失败 {path}: {e}"))?;
+            let mut changed = false;
+            if let Some(servers) = document.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+                for id in ids {
+                    changed |= servers.remove(id).is_some();
+                }
+            }
+            if changed {
+                let out = serde_json::to_string_pretty(&document).map_err(|e| e.to_string())?;
+                fs.write_text_atomic(&path, &out).await?;
+            }
+        }
+    }
+    let settings_path = copilot_settings_path(root);
+    if let Some(text) = fs.read_text_optional(&settings_path).await? {
+        if !text.trim().is_empty() {
+            if let Ok(mut settings) = serde_json::from_str::<Value>(&text) {
+                let mut changed = false;
+                if let Some(list) = settings
+                    .get_mut("disabledMcpServers")
+                    .and_then(Value::as_array_mut)
+                {
+                    let before = list.len();
+                    list.retain(|value| value.as_str().is_none_or(|value| !ids.iter().any(|id| id == value)));
+                    changed = list.len() != before;
+                }
+                if changed {
+                    let out = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+                    fs.write_text_atomic(&settings_path, &out).await?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Agy：写入时清掉传输字段并置 `disabled: false`（同本机）。
+async fn agy_upsert_many<F: FileOps>(
+    fs: &F,
+    path: &str,
+    items: &[(String, Value)],
+) -> Result<(), String> {
+    const FIELDS: [&str; 6] = ["command", "args", "env", "url", "headers", "type"];
+    let mut document = read_json_object(fs, path).await?;
+    {
+        let servers = document
+            .as_object_mut()
+            .ok_or_else(|| format!("{path} 根必须是对象"))?
+            .entry("mcpServers")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or_else(|| format!("{path} 的 mcpServers 必须是对象"))?;
+        for (id, spec) in items {
+            let mut merged = servers.get(id).cloned().unwrap_or_else(|| json!({}));
+            let entry = merged
+                .as_object_mut()
+                .ok_or_else(|| format!("{path} 的 MCP 条目 {id} 必须是对象"))?;
+            for field in FIELDS {
+                entry.remove(field);
+            }
+            entry.extend(spec.as_object().cloned().unwrap_or_default());
+            entry.remove("enabled");
+            entry.remove("disabled");
+            entry.remove("serverUrl");
+            entry.remove("type");
+            entry.insert("disabled".into(), json!(false));
+            servers.insert(id.clone(), merged);
+        }
+    }
+    let text = serde_json::to_string_pretty(&document).map_err(|e| e.to_string())?;
+    fs.write_text_atomic(path, &text).await
+}
+
+/// Qoder：settings.json 是 JSONC，用 JsoncDocument 保布局。
+async fn qoder_upsert_many<F: FileOps>(
+    fs: &F,
+    path: &str,
+    items: &[(String, Value)],
+) -> Result<(), String> {
+    let text = fs.read_text_optional(path).await?.unwrap_or_else(|| "{}".into());
+    let source = if text.trim().is_empty() { "{}".to_string() } else { text };
+    let mut document = crate::jsonc_document::JsoncDocument::parse(source.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("解析远端 {path} 失败: {e}"))?;
+    let mut next = document.value().clone();
+    {
+        let object = next
+            .as_object_mut()
+            .ok_or_else(|| format!("{path} 根必须是对象"))?;
+        let servers = object
+            .entry("mcpServers")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or_else(|| format!("{path} 的 mcpServers 必须是对象"))?;
+        for (id, spec) in items {
+            servers.insert(id.clone(), spec.clone());
+        }
+    }
+    if document.apply(&mut next).map_err(|e| e.to_string())? {
+        let out = document.validated_source().map_err(|e| e.to_string())?;
+        fs.write_text_atomic(path, &out).await?;
+    }
+    Ok(())
+}
+
+async fn qoder_remove_many<F: FileOps>(fs: &F, path: &str, ids: &[String]) -> Result<(), String> {
+    let Some(text) = fs.read_text_optional(path).await? else {
+        return Ok(());
+    };
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+    let mut document = crate::jsonc_document::JsoncDocument::parse(text.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("解析远端 {path} 失败: {e}"))?;
+    let mut next = document.value().clone();
+    let mut changed = false;
+    if let Some(servers) = next.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+        for id in ids {
+            changed |= servers.remove(id).is_some();
+        }
+    }
+    if changed && document.apply(&mut next).map_err(|e| e.to_string())? {
+        let out = document.validated_source().map_err(|e| e.to_string())?;
+        fs.write_text_atomic(path, &out).await?;
+    }
+    Ok(())
+}
+
+/// DSH：每个 profile 的 cordis.patch.yml 里写一条 dsh-mcp-client 插件条目。
+async fn dsh_upsert_many<F: FileOps>(
+    fs: &F,
+    root: &str,
+    items: &[(String, Value)],
+) -> Result<(), String> {
+    for profile in dsh_target_profiles(fs, root).await {
+        let path = format!("{root}/.dsh/profiles/{profile}/cordis.patch.yml");
+        let text = fs.read_text_optional(&path).await?.unwrap_or_default();
+        let mut next = text.clone();
+        for (id, spec) in items {
+            next = crate::dsh_config::mcp_edit_text(&next, id, Some(spec))
+                .map_err(|e| format!("写入远端 {path} 失败: {e}"))?;
+        }
+        if next != text {
+            fs.write_text_atomic(&path, &next).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn dsh_remove_many<F: FileOps>(fs: &F, root: &str, ids: &[String]) -> Result<(), String> {
+    for profile in dsh_target_profiles(fs, root).await {
+        let path = format!("{root}/.dsh/profiles/{profile}/cordis.patch.yml");
+        let Some(text) = fs.read_text_optional(&path).await? else {
+            continue;
+        };
+        if text.trim().is_empty() {
+            continue;
+        }
+        let mut next = text.clone();
+        for id in ids {
+            next = crate::dsh_config::mcp_edit_text(&next, id, None)
+                .map_err(|e| format!("写入远端 {path} 失败: {e}"))?;
+        }
+        if next != text {
+            fs.write_text_atomic(&path, &next).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn dsh_target_profiles<F: FileOps>(fs: &F, root: &str) -> Vec<String> {
+    let mut out = vec!["web".to_string(), "desktop".to_string()];
+    for name in ["headless", "acp"] {
+        if fs
+            .exists(&format!("{root}/.dsh/profiles/{name}/cordis.patch.yml"))
+            .await
+        {
+            out.push(name.to_string());
+        }
+    }
+    out
+}
+
+async fn read_dsh_mcp_map<F: FileOps>(fs: &F, root: &str) -> Result<IndexMap<String, Value>, String> {
+    let mut out: IndexMap<String, Value> = IndexMap::new();
+    for profile in dsh_target_profiles(fs, root).await {
+        let path = format!("{root}/.dsh/profiles/{profile}/cordis.patch.yml");
+        let Some(text) = fs.read_text_optional(&path).await? else {
+            continue;
+        };
+        if text.trim().is_empty() {
+            continue;
+        }
+        match crate::dsh_config::mcp_entries_text(&text) {
+            Ok(entries) => {
+                for entry in entries {
+                    let Some(id) = entry["config"]["serverName"].as_str() else {
+                        continue;
+                    };
+                    if let Ok(spec) = serde_json::to_value(&entry["config"]) {
+                        out.entry(id.to_string()).or_insert(spec);
+                    }
+                }
+            }
+            Err(e) => log::warn!("跳过无法解析的远端 DSH profile {profile}: {e}"),
+        }
+    }
+    Ok(out)
+}
+
 // ========================================================================
 // 导入辅助：读各 live 配置的 {id: spec}
 // ========================================================================
@@ -858,6 +1456,21 @@ async fn read_live_servers<F: FileOps>(
         // 导入时读不到 pi 的 live 服务器。补上，与写入路径对称。
         "pi" => read_json_field_map(fs, &pi_config_path(root), "mcpServers").await,
         "mcode" => read_json_field_map(fs, &mcode_config_path(root), "mcpServers").await,
+        "kimi" => read_json_field_map(fs, &kimi_config_path(root), "mcpServers").await,
+        "workbuddy" => read_json_field_map(fs, &workbuddy_config_path(root), "mcpServers").await,
+        "codebuddy" => {
+            let path = resolve_codebuddy_mcp_path(fs, root).await;
+            read_json_field_map(fs, &path, "mcpServers").await
+        }
+        "zcode" => read_json_field_map(fs, &zcode_config_path(root), "mcpServers").await,
+        "omp" => read_json_field_map(fs, &omp_config_path(root), "mcpServers").await,
+        "copilot" => read_json_field_map(fs, &copilot_config_path(root), "mcpServers").await,
+        "agy" => read_json_field_map(fs, &agy_config_path(root), "mcpServers").await,
+        "qoder" => {
+            let path = resolve_qoder_settings_path(fs, root).await;
+            read_json_field_map(fs, &path, "mcpServers").await
+        }
+        "dsh" => read_dsh_mcp_map(fs, root).await,
         _ => Ok(IndexMap::new()),
     }
 }

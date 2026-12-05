@@ -45,7 +45,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Sheet,
@@ -1356,7 +1355,7 @@ export const RemoteHostsPanel = React.forwardRef<
           </Alert>
         ) : (
           <>
-            <ScrollArea className="max-h-[45vh]">
+            <div className="max-h-[45vh] overflow-y-auto">
               <div className="space-y-2">
                 {envConflicts.map((c, i) => (
                   <div
@@ -1375,7 +1374,7 @@ export const RemoteHostsPanel = React.forwardRef<
                   </div>
                 ))}
               </div>
-            </ScrollArea>
+            </div>
             <p className="text-caption text-fg-2">
               {t("remote.envCleanWarning", {
                 defaultValue: "清理会移除这些变量（含系统级 .env 中的定义）",

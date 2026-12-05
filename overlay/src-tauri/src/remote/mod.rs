@@ -12,7 +12,16 @@
 // 正经移植时逐个恢复：把 unimplemented 的调用换成官方新抽象（live::project /
 // live::patch / mode::controller）或我们自带的转换器。
 //
+pub mod agy;
+pub mod codebuddy;
 pub mod codex;
+pub mod copilot;
+pub mod dsh;
+pub mod kimi;
+pub mod omp;
+pub mod qoder;
+pub mod workbuddy;
+pub mod zcode;
 pub mod commands;
 pub mod connection;
 #[cfg(target_os = "windows")]
@@ -22,6 +31,7 @@ pub mod docker;
 pub mod effect;
 pub mod env_clean;
 pub mod gemini;
+pub mod generic;
 pub mod grok;
 pub mod hermes;
 pub mod hooks;

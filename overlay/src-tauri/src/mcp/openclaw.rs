@@ -242,6 +242,7 @@ pub fn import_from_openclaw(config: &mut MultiAppConfig) -> Result<usize, AppErr
                         hermes: false,
                         mcode: false,
                         pi: false,
+                        ..Default::default()
                     },
                     description: None,
                     homepage: None,

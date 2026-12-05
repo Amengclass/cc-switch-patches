@@ -147,8 +147,9 @@ export function useRemoteTarget({
     () => localStorage.getItem("cc-switch-remote-feature-enabled") !== "0",
   );
 
-  // claude-desktop 没有远端概念（远端支持 claude/codex/gemini/grokbuild/
-  // opencode/openclaw/hermes/pi/mcode），其配置本就回并到 claude：在 claude-desktop
+  // claude-desktop 没有远端概念（它是桌面应用，配置本就回并到 claude；其余应用——
+  // claude/codex/gemini/grokbuild/opencode/openclaw/hermes/pi/mcode，以及 v4.0.48
+  // 新增的 kimi/dsh/agy/omp/copilot/workbuddy/codebuddy/zcode/qoder——都支持远端）：在 claude-desktop
   // 标签下完全隐藏远端入口（目标选择器远端项、批量应用、远程主机导航、远端状态栏），
   // 还原本机体验。
   const remoteAvailableForApp =

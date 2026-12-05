@@ -11,6 +11,7 @@
 //! hermes `~/.hermes/SOUL.md`（远端路径忽略本机 override 设置，按 home 直拼）。
 
 use crate::fsops::FileOps;
+use serde_json::Value;
 use crate::prompt::Prompt;
 use crate::services::pi_prompt_files::{PiPromptFileKind, PiPromptFileSnapshot, PiPromptTemplate};
 use sha2::{Digest, Sha256};
@@ -25,7 +26,8 @@ use sha2::{Digest, Sha256};
 /// 由调用方明确报错。
 pub fn remote_prompt_path(root: &str, app: &str) -> Option<String> {
     let (dir, file) = match app {
-        "claude" | "claude-desktop" => (".claude", "CLAUDE.md"),
+        // Claude Desktop 与官方一致：不支持 Prompts（官方 prompt_file_path 直接报错）。
+        "claude" => (".claude", "CLAUDE.md"),
         "codex" => (".codex", "AGENTS.md"),
         "gemini" => (".gemini", "GEMINI.md"),
         "grokbuild" => (".grok", "AGENTS.md"),
@@ -34,6 +36,15 @@ pub fn remote_prompt_path(root: &str, app: &str) -> Option<String> {
         "hermes" => (".hermes", "SOUL.md"),
         "pi" => (".pi/agent", "AGENTS.md"),
         "mcode" => (".minimax", "AGENTS.md"),
+        "dsh" => (".dsh", "AGENTS.md"),
+        "kimi" => (".kimi-code", "AGENTS.md"),
+        "codebuddy" => (".codebuddy", "CODEBUDDY.md"),
+        "agy" => (".gemini/config", "AGENTS.md"),
+        "omp" => (".omp/agent", "AGENTS.md"),
+        "copilot" => (".copilot", "copilot-instructions.md"),
+        "workbuddy" => (".workbuddy", "MEMORY.md"),
+        "zcode" => (".zcode", "AGENTS.md"),
+        "qoder" => (".qoder", "AGENTS.md"),
         _ => return None,
     };
     Some(format!("{root}/{dir}/{file}"))
@@ -42,6 +53,59 @@ pub fn remote_prompt_path(root: &str, app: &str) -> Option<String> {
 /// 取远端 live 提示词路径；app 不支持时返回错误（不再静默落到 Claude）。
 pub fn remote_prompt_path_or_err(root: &str, app: &str) -> Result<String, String> {
     remote_prompt_path(root, app).ok_or_else(|| format!("远端提示词暂不支持应用: {app}"))
+}
+
+/// 远端实际提示词路径。
+///
+/// 大多数 app 是固定路径；WorkBuddy 例外：官方把 `MEMORY.md` 放在
+/// `~/.workbuddy/user-<uid>-<scope>/` 账号目录下（没登录才落在数据目录根部）。
+/// 远端不执行本机代码，按 WorkBuddy 自己维护的明文画像
+/// `storage/skeleton/account-snapshot.json` 推断 uid（enterpriseId 读不到时按
+/// `personal`，与官方一致）；画像缺失时若只有一个 `user-*` 目录就用它。
+pub async fn resolve_remote_prompt_path<F: FileOps>(
+    fs: &F,
+    root: &str,
+    app: &str,
+) -> Result<String, String> {
+    if app != "workbuddy" {
+        if let Some(path) = remote_prompt_path(root, app) {
+            return Ok(path);
+        }
+        // 官方新增、补丁层还没专门适配的应用：按常见文件名+官方配置目录探测。
+        return crate::remote::generic::prompt_path(fs, root, app)
+            .await
+            .ok_or_else(|| format!("远端提示词暂不支持应用: {app}"));
+    }
+    let fallback = remote_prompt_path_or_err(root, app)?;
+    let base = format!("{root}/.workbuddy");
+    if let Some(text) = fs
+        .read_text_optional(&format!("{base}/storage/skeleton/account-snapshot.json"))
+        .await?
+    {
+        if let Ok(doc) = serde_json::from_str::<Value>(&text) {
+            if let Some(uid) = doc
+                .pointer("/primary/uid")
+                .and_then(Value::as_str)
+                .filter(|uid| is_safe_path_segment(uid))
+            {
+                return Ok(format!("{base}/user-{uid}-personal/MEMORY.md"));
+            }
+        }
+    }
+    if let Ok(entries) = fs.read_dir(&base).await {
+        let users: Vec<_> = entries
+            .into_iter()
+            .filter(|entry| entry.is_dir && entry.name.starts_with("user-"))
+            .collect();
+        if users.len() == 1 {
+            return Ok(format!("{}/MEMORY.md", users[0].path));
+        }
+    }
+    Ok(fallback)
+}
+
+fn is_safe_path_segment(value: &str) -> bool {
+    !value.is_empty() && !value.contains(['/', '\\']) && !value.contains("..")
 }
 
 /// 远端 prompts.json 路径（claude 保持 `prompts.json` 兼容老数据，其余 per-app）。
@@ -59,7 +123,7 @@ pub async fn read_remote_prompt<F: FileOps>(
     root: &str,
     app: &str,
 ) -> Result<String, String> {
-    let path = remote_prompt_path_or_err(root, app)?;
+    let path = resolve_remote_prompt_path(fs, root, app).await?;
     Ok(fs.read_text_optional(&path).await?.unwrap_or_default())
 }
 
@@ -70,7 +134,8 @@ pub async fn write_remote_prompt<F: FileOps>(
     app: &str,
     content: &str,
 ) -> Result<(), String> {
-    fs.write_text_atomic(&remote_prompt_path_or_err(root, app)?, content)
+    let path = resolve_remote_prompt_path(fs, root, app).await?;
+    fs.write_text_atomic(&path, content)
         .await
 }
 
