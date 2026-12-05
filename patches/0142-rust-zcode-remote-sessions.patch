@@ -1,0 +1,116 @@
+diff --git a/src-tauri/src/session_manager/providers/zcode.rs b/src-tauri/src/session_manager/providers/zcode.rs
+--- a/src-tauri/src/session_manager/providers/zcode.rs
++++ b/src-tauri/src/session_manager/providers/zcode.rs
+@@ -66,6 +66,112 @@ fn scan(conn: &Connection) -> rusqlite::Result<Vec<SessionMeta>> {
+     rows.collect()
+ }
+ 
++/// 远端复用：会话列表 SQL（与 [`scan`] 完全同一条件）。
++pub(crate) const SCAN_SQL: &str = "SELECT id, title, directory, time_created, time_updated
++     FROM session
++     WHERE time_deleted IS NULL
++       AND ((parent_id IS NULL AND task_type = 'interactive')
++            OR task_type IN ('fork', 'workflow_parent'))
++     ORDER BY time_updated DESC";
++
++/// 远端复用：消息 SQL。
++pub(crate) const MESSAGES_SQL: &str =
++    "SELECT id, sequence, data FROM message
++     WHERE session_id = ?1 AND json_valid(data)
++       AND json_extract(data, '$.role') IN ('user', 'assistant')
++     ORDER BY sequence";
++
++/// 远端复用：part SQL（按 message_id 归组）。
++pub(crate) const PARTS_SQL: &str =
++    "SELECT id, message_id, data FROM part WHERE session_id = ?1 ORDER BY sequence";
++
++/// 从远端 SQLite helper 返回的行构造会话元数据。
++pub(crate) fn scan_row_to_session_meta(row: &serde_json::Value) -> Option<SessionMeta> {
++    let id = row.get("id").and_then(serde_json::Value::as_str)?;
++    Some(SessionMeta {
++        provider_id: "zcode".into(),
++        source_path: Some(format!("zcode:{id}")),
++        resume_command: None,
++        session_id: id.to_string(),
++        title: row
++            .get("title")
++            .and_then(serde_json::Value::as_str)
++            .map(str::to_string),
++        summary: None,
++        project_dir: row
++            .get("directory")
++            .and_then(serde_json::Value::as_str)
++            .map(str::to_string),
++        created_at: row.get("time_created").and_then(serde_json::Value::as_i64),
++        last_active_at: row.get("time_updated").and_then(serde_json::Value::as_i64),
++    })
++}
++
++/// 从远端 SQLite helper 返回的 message/part 行还原消息（与 [`read_messages`] 同构）。
++pub(crate) fn messages_from_rows(
++    message_rows: &[serde_json::Value],
++    part_rows: &[serde_json::Value],
++) -> Vec<SessionMessage> {
++    use std::collections::HashMap;
++    let mut parts_by_message: HashMap<String, Vec<(super::opencode_blocks::PartLocator, serde_json::Value)>> =
++        HashMap::new();
++    for row in part_rows {
++        let Some(part_id) = row.get("id").and_then(serde_json::Value::as_str) else {
++            continue;
++        };
++        let Some(message_id) = row.get("message_id").and_then(serde_json::Value::as_str) else {
++            continue;
++        };
++        let data = row
++            .get("data")
++            .and_then(serde_json::Value::as_str)
++            .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
++            .unwrap_or_default();
++        parts_by_message
++            .entry(message_id.to_string())
++            .or_default()
++            .push((
++                super::opencode_blocks::PartLocator::Sqlite {
++                    table: "part",
++                    id: part_id.to_string(),
++                    base: String::new(),
++                },
++                data,
++            ));
++    }
++    let mut messages = Vec::new();
++    for row in message_rows {
++        let Some(message_id) = row.get("id").and_then(serde_json::Value::as_str) else {
++            continue;
++        };
++        let info: serde_json::Value = row
++            .get("data")
++            .and_then(serde_json::Value::as_str)
++            .and_then(|text| serde_json::from_str(text).ok())
++            .unwrap_or_default();
++        let role = info
++            .get("role")
++            .and_then(serde_json::Value::as_str)
++            .unwrap_or("user");
++        let ts = info
++            .pointer("/time/created")
++            .and_then(serde_json::Value::as_i64);
++        let parts = parts_by_message
++            .get(message_id)
++            .map(Vec::as_slice)
++            .unwrap_or(&[]);
++        messages.push(super::opencode_blocks::message_from_parts(
++            role,
++            Some(message_id.to_string()),
++            ts,
++            &info,
++            parts,
++        ));
++    }
++    assign_turn_ids(&mut messages);
++    messages
++}
++
+ pub fn load_messages(source: &str) -> Result<Vec<SessionMessage>, String> {
+     let id = source
+         .strip_prefix("zcode:")

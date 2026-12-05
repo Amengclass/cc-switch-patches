@@ -194,8 +194,9 @@ impl<'a> DockerExecFileOps<'a> {
         };
         let tmp = format!("{}.ccswitch.tmp", path);
 
+        // 容器内写出的配置（SSOT / MCP / 提示词 / 模型）可能含 API Key，统一 600。
         let script = format!(
-            "mkdir -p {parent} && base64 -d > {tmp} && mv {tmp} {path}",
+            "mkdir -p {parent} && base64 -d > {tmp} && mv {tmp} {path} && chmod 600 {path}",
             parent = shell_quote(parent),
             tmp = shell_quote(&tmp),
             path = shell_quote(path),

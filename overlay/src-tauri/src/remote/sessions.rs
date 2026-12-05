@@ -212,6 +212,21 @@ pub async fn scan_workbuddy_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMet
     out
 }
 
+/// Antigravity：`<brain>/<id>/.system_generated/logs/transcript_full.jsonl`。
+pub async fn scan_agy_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
+    use crate::session_manager::providers::agy;
+    let files = collect_files_fs(fs, root, |p| p.ends_with("transcript_full.jsonl")).await;
+    let mut out = Vec::new();
+    for f in files {
+        if let Ok(Some(bytes)) = fs.read_bytes_optional(&f).await {
+            if let Some(meta) = agy::parse_transcript_content(Path::new(&f), &bytes) {
+                out.push(meta);
+            }
+        }
+    }
+    out
+}
+
 /// CodeBuddy：`<projects>/<project>/*.jsonl`，首尾行解析。
 pub async fn scan_codebuddy_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
     use crate::session_manager::providers::codebuddy;
@@ -709,6 +724,16 @@ pub async fn delete_session_fs<F: FileOps>(
         // codex / openclaw / pi / hermes(JSONL)：单文件即会话
         "codex" | "openclaw" | "pi" | "hermes" | "workbuddy" | "codebuddy" | "omp" => {
             fs.remove_file(source_path).await?;
+        }
+        // agy：sourcePath 是 <brain>/<id>/.system_generated/logs/transcript_full.jsonl，
+        // 删整个会话目录（与桌面端「删除会话」一致）。
+        "agy" => {
+            let dir = Path::new(source_path)
+                .ancestors()
+                .nth(3)
+                .map(|p| p.to_string_lossy().to_string())
+                .ok_or_else(|| format!("无效的 Agy 会话路径: {source_path}"))?;
+            fs.remove_dir_all(&dir).await?;
         }
         // kimi：sourcePath 是 <session>/agents/main/wire.jsonl，删整个会话目录
         "kimi" => {

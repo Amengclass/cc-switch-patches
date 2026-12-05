@@ -5,6 +5,47 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 本项目的「版本号」对应**所基于的官方版本**（如 `3.20.1` = 基于官方 v3.20.1）。
 
+## [4.0.48-3] - 2026-12-06
+
+补齐上一轮真机联调中暴露的最后两块：**Agy / ZCode 的远端会话**，以及**远端密钥文件权限**的
+全链路收口。
+
+### Added
+
+- **Antigravity（Agy）远端会话**：远端扫描 `~/.gemini/antigravity-cli/brain`（另兼容
+  `antigravity/brain`、`antigravity-ide/brain`、`antigravity-acp/brain`），读取每个会话目录下的
+  `.system_generated/logs/transcript_full.jsonl`；会话详情复用官方解析器（新增
+  `parse_transcript_content` / `load_messages_from_content`），删除会话时移除整个会话目录
+- **ZCode 远端会话**：直接读远端 `~/.zcode/cli/db/db.sqlite`（与用量同步同库），列表沿用官方
+  可见性条件（interactive / fork / workflow_parent，排除软删与子会话），消息从
+  `message` + `part` 两表还原并按 message 归组，删除时按 part → message → session 顺序清理
+- 补丁层新增 `0141-rust-agy-remote-sessions.patch`、`0142-rust-zcode-remote-sessions.patch`
+  （官方 `providers/agy.rs`、`providers/zcode.rs` 的纯解析函数暴露给远端复用）
+
+### Fixed
+
+- **远端 shell 引号转义（影响所有 SQLite 会话源）**：`shell_quote` 遇到含单引号的脚本
+  时会回退到双引号，外层 `sh -c` 提前展开其中的 `$f`、`$cur`、`$(...)`——远端数据库
+  探测命令里的 `$f` 因此变成空串，探测永远返回空，`hermes / mcode / zcode / opencode`
+  的远端会话整块被跳过；写文件的 sha256 冲突校验也静默失效。改为 POSIX 单引号转义
+  （`'` → `'\''`）并补回归测试
+- **远端密钥文件 644 → 600**：SFTP 原子写、Docker 容器内写、以及在连接层直接写的
+  配置/备份文件，统一在落盘后 `chmod 600`（原先只有 DSH 凭据单独处理）。覆盖
+  Claude/Kimi/Copilot/CodeBuddy/Qoder/Agy/WorkBuddy/ZCode 等含密钥的配置，
+  `~/.cc-switch/providers/*.json` 与 `.bak` 备份一并收紧
+
+### Verified
+
+- 真机（Ubuntu 24.04 + 本机 SSH）与容器（`test_docker`）各跑一轮 30 项断言，全部通过：
+  - Agy：扫描 `transcript_full.jsonl` → 列表出现、标题/时间正确、详情读出
+    `E2E_AGY_REPLY`、删除后整个会话目录消失
+  - ZCode：扫描真实 SQLite 库 → 列表出现（软删会话被排除）、详情读出
+    `E2E_ZCODE_REPLY`、删除后 `session/message/part` 三表清零
+  - 权限：切换后 live 配置、SSOT、`.bak` 实测 `600`（宿主机与容器一致）
+- 引号修复的连带验证：宿主机会话扫描里，`opencode` 的 SQLite 会话也随数据库探测恢复
+  而重新出现（此前同一 bug 导致所有 SQLite 源被整块跳过）；容器首次扫描时自动上传
+  `~/.cc-switch/sqlite-helper`（2.0 MB），能正常执行查询
+
 ## [4.0.48-2] - 2026-12-05
 
 真机联调修订：把远端切换从「写进配置」推进到「远端的 CLI 立刻能回答」。

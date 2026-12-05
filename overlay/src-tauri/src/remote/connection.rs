@@ -183,15 +183,15 @@ impl Drop for RemoteSession {
     }
 }
 
-/// 把参数安全地包进单引号（shell 转义）：单引号内一切字面化，无需担心特殊字符。
-/// 参数本身若含单引号则拒绝（路径/容器名不会含）。
+/// 把参数安全地包进单引号（POSIX shell 转义）：单引号内一切字面化，
+/// `$`、反引号、`$(...)`、换行都不会被外层 shell 展开。参数里的单引号按
+/// `'\''` 转义，因此也可安全包裹整段含引号的脚本。
 pub fn shell_quote(s: &str) -> String {
-    if s.contains('\'') {
-        // 极少见；用双引号兜底但加一层转义
-        format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
-    } else {
-        format!("'{s}'")
-    }
+    // POSIX 单引号转义：闭合 → 插入转义后的单引号 → 再打开。
+    // 不能用双引号兜底：调用方经常把整段脚本（含 `$f`、`$(...)`）再包一层
+    // `sh -c`，双引号会让外层 shell 提前展开变量/命令替换，脚本到内层时已经
+    // 是空值（远端 SQLite 库探测、sha256 冲突校验都曾因此静默失效）。
+    format!("'{}'", s.replace('\'', "'\\''"))
 }
 
 impl RemoteSession {
@@ -345,7 +345,10 @@ impl RemoteSession {
         container: Option<&str>,
         expected_hash: Option<&str>,
     ) -> Result<(), String> {
-        self.write_settings_with_backup_mode(path, content, container, expected_hash, None)
+        // 远端 live 配置（claude settings.json、gemini .env、codex config.toml、
+        // openclaw.json、agy config.json 等）都可能含 API Key：默认按 600 落盘。
+        // 调用方需要别的权限时走 *_mode 版本显式指定。
+        self.write_settings_with_backup_mode(path, content, container, expected_hash, Some("600"))
             .await
     }
 
@@ -401,7 +404,12 @@ impl RemoteSession {
             _ => String::new(),
         };
         let chmod = match mode {
-            Some(mode) => format!(" && chmod {} {}", mode, shell_quote(path)),
+            // .bak 与正本同样是含密钥的配置，权限要一起收紧。
+            Some(mode) => format!(
+                " && chmod {mode} {p} && {{ [ ! -f {bak} ] || chmod {mode} {bak}; }}",
+                p = shell_quote(path),
+                bak = shell_quote(&format!("{path}.bak")),
+            ),
             None => String::new(),
         };
         let script = format!(
@@ -1137,4 +1145,17 @@ pub async fn exec_command_with_stdin(
         .await
         .map_err(|e| format!("读取命令输出失败: {e}"))?;
     Ok(String::from_utf8_lossy(&output).trim().to_string())
+}
+
+#[cfg(test)]
+mod shell_quote_tests {
+    use super::shell_quote;
+
+    #[test]
+    fn quotes_plain_string_with_single_quotes() {
+        assert_eq!(shell_quote("abc"), "'abc'");
+        // 单引号内的变量/命令替换不展开：转义后必须仍是字面量
+        assert_eq!(shell_quote("$cur $(sha256sum x)"), "'$cur $(sha256sum x)'");
+        assert_eq!(shell_quote("a'b"), "'a'\''b'");
+    }
 }

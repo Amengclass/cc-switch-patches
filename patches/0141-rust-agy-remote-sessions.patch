@@ -1,0 +1,100 @@
+diff --git a/src-tauri/src/session_manager/providers/agy.rs b/src-tauri/src/session_manager/providers/agy.rs
+--- a/src-tauri/src/session_manager/providers/agy.rs
++++ b/src-tauri/src/session_manager/providers/agy.rs
+@@ -2,7 +2,10 @@
+ //! [`delete_session`], which removes a CLI conversation the way agy's own picker does.
+ use super::{
+     blocks::{self, assign_turn_ids, ToolSource},
+-    utils::{for_each_jsonl_value, parse_timestamp_to_ms, truncate_summary, JsonlSpan},
++    utils::{
++        for_each_jsonl_value, for_each_jsonl_value_bytes, parse_timestamp_to_ms, truncate_summary,
++        JsonlSpan,
++    },
+ };
+ use crate::session_manager::model::{
+     DiffOp, EventKind, ImageRef, ImageSource, MessageMeta, SessionBlock, ToolKind, ToolStatus,
+@@ -177,10 +180,19 @@ fn session_sources_for(
+ }
+ 
+ fn spanned_records(path: &Path) -> Result<Vec<(u64, JsonlSpan, Value)>, String> {
++    let bytes =
++        std::fs::read(path).map_err(|e| format!("Cannot read Antigravity transcript: {e}"))?;
++    spanned_records_from_bytes(&bytes)
++}
++
++/// 远端复用：从读回的 transcript 字节解析（步索引去重 + JSONL 字节区间，供 ContentRef 对齐）。
++pub(crate) fn spanned_records_from_bytes(
++    content: &[u8],
++) -> Result<Vec<(u64, JsonlSpan, Value)>, String> {
+     // The export can rewrite steps as they finish. The latest record for a step wins,
+     // along with the byte span of that winning JSONL line for ContentRef::Jsonl resolution.
+     let mut steps = BTreeMap::new();
+-    for_each_jsonl_value(path, |span, value| {
++    for_each_jsonl_value_bytes(content, |span, value| {
+         if let Some(index) = value["step_index"].as_u64() {
+             steps.insert(index, (span, value));
+         }
+@@ -193,6 +205,38 @@ fn spanned_records(path: &Path) -> Result<Vec<(u64, JsonlSpan, Value)>, String>
+         .collect())
+ }
+ 
++/// 远端：从 transcript 内容解析会话元数据（无本地 DB 索引时的等价扫描）。
++pub(crate) fn parse_transcript_content(path: &Path, content: &[u8]) -> Option<SessionMeta> {
++    let rows: Vec<Value> = spanned_records_from_bytes(content)
++        .ok()?
++        .into_iter()
++        .map(|(_, _, value)| value)
++        .collect();
++    let id = path
++        .ancestors()
++        .nth(3)
++        .and_then(|dir| dir.file_name())
++        .and_then(|name| name.to_str())
++        .filter(|id| valid_session_id(id))?
++        .to_string();
++    let prompt = first_prompt(&rows)?;
++    let title = truncate_summary(prompt, 80);
++    let summary = truncate_summary(prompt, 160);
++    let created_at = rows.iter().find_map(timestamp);
++    let last_active_at = rows.iter().filter_map(timestamp).max();
++    Some(SessionMeta {
++        provider_id: "agy".into(),
++        session_id: id.clone(),
++        title: Some(title),
++        summary: Some(summary),
++        project_dir: None,
++        created_at,
++        last_active_at,
++        source_path: Some(path.to_string_lossy().into_owned()),
++        resume_command: Some(format!("agy --conversation={id}")),
++    })
++}
++
+ pub(crate) fn records(path: &Path) -> Result<Vec<Value>, String> {
+     Ok(spanned_records(path)?
+         .into_iter()
+@@ -853,12 +897,23 @@ fn antigravity_command_exit_code(step: &Value, output: &str) -> Option<i32> {
+ }
+ 
+ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
++    messages_from_rows(spanned_records(path)?)
++}
++
++/// 远端复用：从读回的 transcript 字节解析消息（与本地读文件同一条记录口径）。
++pub(crate) fn load_messages_from_content(content: &[u8]) -> Result<Vec<SessionMessage>, String> {
++    messages_from_rows(spanned_records_from_bytes(content)?)
++}
++
++fn messages_from_rows(
++    rows: Vec<(u64, JsonlSpan, Value)>,
++) -> Result<Vec<SessionMessage>, String> {
+     let mut messages = Vec::new();
+     let mut pending_calls: VecDeque<PendingCall> = VecDeque::new();
+     let mut subagent_labels: HashMap<String, String> = HashMap::new();
+     let mut current_model: Option<String> = None;
+ 
+-    for (step_index, span, value) in spanned_records(path)? {
++    for (step_index, span, value) in rows {
+         let ts = timestamp(&value);
+         let step_type = value["type"].as_str();
+         let mut role = "system";

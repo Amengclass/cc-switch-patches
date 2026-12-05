@@ -2787,12 +2787,19 @@ pub async fn list_remote_sessions_all(
     let hermes_db = format!("{home}/.hermes/state.db");
     let opencode_db = format!("{home}/.local/share/opencode/opencode.db");
     let mcode_db = format!("{home}/.minimax/v2/sqlite/runtime-state.sqlite");
+    let zcode_db = format!("{home}/.zcode/cli/db/db.sqlite");
     let codex_state_db = format!("{home}/.codex/state_5.sqlite");
     let hermes_sql = "SELECT * FROM sessions ORDER BY rowid DESC LIMIT 500";
 
     // 先一次性探测哪些 SQLite 库真的存在：一个都没有就完全跳过 helper
     // （首次上传 helper 约 2.6MB，容器上很贵，不能为不存在的库付这个成本）。
-    let db_paths = [&hermes_db, &opencode_db, &mcode_db, &codex_state_db];
+    let db_paths = [
+        &hermes_db,
+        &opencode_db,
+        &mcode_db,
+        &codex_state_db,
+        &zcode_db,
+    ];
     let probe = format!(
         "for f in {}; do [ -f \"$f\" ] && echo \"$f\"; done",
         db_paths
@@ -2895,6 +2902,15 @@ pub async fn list_remote_sessions_all(
                 format!("{home}/.qoder-cn/projects"),
             ],
         ),
+        (
+            "agy",
+            vec![
+                format!("{home}/.gemini/antigravity-cli/brain"),
+                format!("{home}/.gemini/antigravity/brain"),
+                format!("{home}/.gemini/antigravity-ide/brain"),
+                format!("{home}/.gemini/antigravity-acp/brain"),
+            ],
+        ),
     ];
 
     let mut all_sessions: Vec<crate::session_manager::SessionMeta> = Vec::new();
@@ -2916,6 +2932,7 @@ pub async fn list_remote_sessions_all(
                 "omp" => crate::remote::sessions::scan_omp_fs(&target, root).await,
                 "dsh" => crate::remote::sessions::scan_dsh_fs(&target, root).await,
                 "qoder" => crate::remote::sessions::scan_qoder_fs(&target, root).await,
+                "agy" => crate::remote::sessions::scan_agy_fs(&target, root).await,
                 // 兜底：新增应用没有专用解析器时返回空，不 panic（官方会话格式需要单独适配）
                 _ => Vec::new(),
             };
@@ -2932,6 +2949,11 @@ pub async fn list_remote_sessions_all(
                 "mcode",
                 &mcode_db,
                 crate::session_manager::providers::mcode::SCAN_SQL,
+            ),
+            (
+                "zcode",
+                &zcode_db,
+                crate::session_manager::providers::zcode::SCAN_SQL,
             ),
         ];
         for (app, db, sql) in &simple_apps {
@@ -2965,6 +2987,8 @@ pub async fn list_remote_sessions_all(
                             hermes_sqlite_ids.insert(meta.session_id.clone());
                         }
                         m
+                    } else if *app == "zcode" {
+                        crate::session_manager::providers::zcode::scan_row_to_session_meta(&row)
                     } else {
                         crate::session_manager::providers::mcode::row_to_session_meta(&row)
                     };
@@ -3081,6 +3105,51 @@ pub async fn get_remote_session_messages(
         &session.channel,
         container.as_deref(),
     )?;
+
+    // zcode：会话与消息都在远端 SQLite（source 形如 `zcode:<id>`）。
+    if app == "zcode" {
+        let home = host.default_home();
+        let session_id = source_path
+            .strip_prefix("zcode:")
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| format!("Invalid ZCode session source: {source_path}"))?;
+        let helper = ensure_remote_sqlite_helper(&session, container.as_deref(), &home).await?;
+        let db = format!("{home}/.zcode/cli/db/db.sqlite");
+        let message_rows = run_sqlite_helper(
+            &session,
+            container.as_deref(),
+            &helper,
+            "query",
+            &db,
+            crate::session_manager::providers::zcode::MESSAGES_SQL,
+            &[session_id],
+        )
+        .await?
+        .get("rows")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+        let part_rows = run_sqlite_helper(
+            &session,
+            container.as_deref(),
+            &helper,
+            "query",
+            &db,
+            crate::session_manager::providers::zcode::PARTS_SQL,
+            &[session_id],
+        )
+        .await?
+        .get("rows")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+        return Ok(
+            crate::session_manager::providers::zcode::messages_from_rows(
+                &message_rows,
+                &part_rows,
+            ),
+        );
+    }
 
     // hermes（sqlite: 源）/ opencode / mcode：SQLite 主存储，经远端 sqlite-helper 查询
     let is_sqlite_source = source_path.starts_with("sqlite:") || app == "mcode";
@@ -3349,6 +3418,13 @@ pub async fn get_remote_session_messages(
             };
             crate::session_manager::providers::dsh::parse_messages_from_content(&data)
         }
+        "agy" => {
+            let bytes = target
+                .read_bytes_optional(&source_path)
+                .await?
+                .unwrap_or_default();
+            crate::session_manager::providers::agy::load_messages_from_content(&bytes)
+        }
         other => Err(format!("远端会话管理暂不支持应用 {other}（尚未移植）")),
     }
 }
@@ -3408,6 +3484,44 @@ pub async fn delete_remote_session(
             "write",
             &db,
             "DELETE FROM messages WHERE session_id = ?1; DELETE FROM sessions WHERE id = ?1;",
+            &[session_id.as_str()],
+        )
+        .await?;
+        return Ok(true);
+    }
+
+    // zcode：session / message / part 三表（与 OpenCode wire 同构），按 session_id 一起删。
+    if app == "zcode" {
+        let home = host.default_home();
+        let helper = ensure_remote_sqlite_helper(&session, container.as_deref(), &home).await?;
+        let db = format!("{home}/.zcode/cli/db/db.sqlite");
+        let v = run_sqlite_helper(
+            &session,
+            container.as_deref(),
+            &helper,
+            "query",
+            &db,
+            "SELECT id FROM session WHERE id = ?1",
+            &[session_id.as_str()],
+        )
+        .await?;
+        if !v
+            .get("rows")
+            .and_then(Value::as_array)
+            .map(|rows| !rows.is_empty())
+            .unwrap_or(false)
+        {
+            return Err(format!("远端会话不存在: {session_id}"));
+        }
+        run_sqlite_helper(
+            &session,
+            container.as_deref(),
+            &helper,
+            "write",
+            &db,
+            "DELETE FROM part WHERE session_id = ?1; \
+             DELETE FROM message WHERE session_id = ?1; \
+             DELETE FROM session WHERE id = ?1;",
             &[session_id.as_str()],
         )
         .await?;
@@ -3545,6 +3659,7 @@ fn remote_sqlite_db(app: &str, home: &str) -> Option<String> {
         "hermes" => Some(format!("{home}/.hermes/state.db")),
         "opencode" => Some(format!("{home}/.local/share/opencode/opencode.db")),
         "mcode" => Some(format!("{home}/.minimax/v2/sqlite/runtime-state.sqlite")),
+        "zcode" => Some(format!("{home}/.zcode/cli/db/db.sqlite")),
         _ => None,
     }
 }

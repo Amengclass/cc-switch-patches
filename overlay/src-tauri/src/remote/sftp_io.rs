@@ -119,6 +119,15 @@ pub async fn write_remote_bytes_atomic(
         let _ = sftp.remove_file(&tmp).await;
         return Err(format!("远端原子替换失败 {path}: {e}"));
     }
+    // 补丁层写出的远端配置文件（SSOT / MCP / 提示词 / 模型）可能含 API Key，
+    // 统一按 600 落盘；失败不阻断写入（部分 SFTP 服务端不支持 setstat）。
+    let attrs = russh_sftp::protocol::FileAttributes {
+        permissions: Some(0o600),
+        ..Default::default()
+    };
+    if let Err(e) = sftp.set_metadata(path, attrs).await {
+        log::warn!("[remote] 设置 {path} 权限 600 失败: {e}");
+    }
     Ok(())
 }
 
@@ -160,6 +169,15 @@ pub async fn write_remote_text_atomic(
     if let Err(e) = sftp.rename(&tmp, path).await {
         let _ = sftp.remove_file(&tmp).await;
         return Err(format!("远端原子替换失败 {path}: {e}"));
+    }
+    // 补丁层写出的远端配置文件（SSOT / MCP / 提示词 / 模型）可能含 API Key，
+    // 统一按 600 落盘；失败不阻断写入（部分 SFTP 服务端不支持 setstat）。
+    let attrs = russh_sftp::protocol::FileAttributes {
+        permissions: Some(0o600),
+        ..Default::default()
+    };
+    if let Err(e) = sftp.set_metadata(path, attrs).await {
+        log::warn!("[remote] 设置 {path} 权限 600 失败: {e}");
     }
     Ok(())
 }
