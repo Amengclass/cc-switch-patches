@@ -29,6 +29,12 @@
 - 含密钥的远端配置文件统一 600：Kimi `config.toml`、Copilot `providers.json`/`settings.json`、
   CodeBuddy `models.json`/`settings.json`、Qoder `settings.json`、DSH `.credentials.yaml`
 
+### Changed
+
+- 补丁层新增 `0140-rust-dsh-default-model.patch`（在官方 `dsh_config` 上追加
+  `set_default_model`）：`dsh_config.rs` 已被主题补丁修改，保持「一个文件只走一条路径」，
+  不再为它叠加锚点（锚点托管的文件会整份跳过行补丁，反而丢掉 0120 的辅助函数）
+
 ### Verified
 
 - 真机（Ubuntu 24.04 + 本机 SSH）逐个执行「应用内添加 → 切换 → 用该应用自己的 CLI 发一条

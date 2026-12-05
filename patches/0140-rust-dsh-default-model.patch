@@ -1,0 +1,29 @@
+diff --git a/src-tauri/src/dsh_config.rs b/src-tauri/src/dsh_config.rs
+index cdb17ee..9837cfc 100644
+--- a/src-tauri/src/dsh_config.rs
++++ b/src-tauri/src/dsh_config.rs
+@@ -894,6 +894,24 @@ pub(crate) fn update_provider(
+     replace_entry(text, "llm-pi-ai", Some(entry))
+ }
+ 
++/// 把 profile 补丁里的 `agent-default-model` 指向指定供应商与模型。
++///
++/// DSH 的默认模型选择由它自己的模型选择器写进 profile 补丁；远端没有那个界面，
++/// 所以由 CC Switch 的切换动作写入同样的补丁项，保证远端 CLI / 新会话立即生效。
++/// 复用 `replace_entry`，保留用户注释、其它插件项与 `!!js` 表达式。
++pub(crate) fn set_default_model(
++    text: &str,
++    provider: &str,
++    model: &str,
++) -> Result<String, AppError> {
++    let entry = serde_yaml::to_value(json!({
++        "id": "agent-default-model",
++        "config": { "provider": provider, "model": model },
++    }))
++    .map_err(|error| AppError::Config(error.to_string()))?;
++    replace_entry(text, "agent-default-model", Some(entry))
++}
++
+ /// The shipped `headless` profile disables the managed credential store and resolves keys only
+ /// from the launch environment and `.env` files, so a node whose key lives only in
+ /// `.credentials.yaml` fails with `MISSING_CREDENTIAL` there. Restore the store with the row
