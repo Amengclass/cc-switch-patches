@@ -13,7 +13,11 @@ param(
   [string]$MagicDir,
   # 跳过第 1 步「准备官方源码」——目标目录已经是官方该版本的检出（比如你自己的 fork 分支）。
   # 不加这个开关时，第 1 步会**删掉整个目录**（含 .git！），所以往 fork 里组装必须带上它。
-  [switch]$SkipPrepare
+  [switch]$SkipPrepare,
+  # 关闭「冲突文件冻结兜底」：默认开启。官方版本与 base_tag 有出入、补丁确实打不上时，
+  # 用 base 版本里我们那份文件顶上（并在报告里逐个列出），保证组装能继续；
+  # 代价是这些文件会暂时停在 base 版本，需要在下次 repack 时人工 rebase。
+  [switch]$NoFreeze
 )
 
 $ErrorActionPreference = "Stop"
@@ -148,6 +152,85 @@ Get-ChildItem (Join-Path $MagicDir "patches\*.patch") | Sort-Object Name | ForEa
   }
 }
 Pop-Location
+
+# ---------- 4.5) 行补丁兜底：GNU patch 带 fuzz 重试 ----------
+# `git apply` 要求上下文逐字匹配，官方挪几行 / 重排 import 就会整文件失败。
+# GNU patch 的 fuzz 允许上下文错位几行，能救回绝大多数「位置变了、语义没变」的改动。
+# 已经由 git apply 打过的 hunk 会被识别为「已应用」并跳过（--forward），不会重复应用。
+if ($failedFiles.Count -gt 0) {
+  Write-Host "`n[4.5] 行补丁兜底（GNU patch --fuzz=3）" -ForegroundColor Cyan
+  $patchExe = $null
+  $cmd = Get-Command patch -ErrorAction SilentlyContinue
+  if ($cmd) { $patchExe = $cmd.Source }
+  if (-not $patchExe) {
+    $gitCmd = (Get-Command git -ErrorAction SilentlyContinue).Source
+    if ($gitCmd) {
+      $cand = Join-Path (Split-Path (Split-Path $gitCmd -Parent) -Parent) "usr\bin\patch.exe"
+      if (Test-Path $cand) { $patchExe = $cand }
+    }
+  }
+  if (-not $patchExe) {
+    Write-Host "  [!] 找不到 GNU patch，跳过兜底" -ForegroundColor Yellow
+  } else {
+    Push-Location $TargetDir
+    $tmpPatch = Join-Path $env:TEMP "magic-fuzz-one.patch"
+    foreach ($entry in $failedPatches.GetEnumerator()) {
+      $patchFile = Join-Path (Join-Path $MagicDir "patches") $entry.Key
+      foreach ($rel in @($entry.Value)) {
+        # 只把「这一个文件」的 diff 段抽出来重试；整份补丁重跑会误伤那些已经打好的文件。
+        node (Join-Path $MagicDir "scripts/extract-patch-file.mjs") $patchFile $rel $tmpPatch 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { continue }
+        & $patchExe -p1 --fuzz=3 --forward --no-backup-if-mismatch -i $tmpPatch 2>&1 | Out-Null
+      }
+    }
+    Pop-Location
+    $failedFiles = @(Get-ChildItem -Path $TargetDir -Recurse -Filter *.rej -ErrorAction SilentlyContinue |
+      ForEach-Object {
+        $_.FullName.Substring($TargetDir.Length).TrimStart('\') -replace '\.rej$', '' -replace '\\', '/'
+      } | Sort-Object -Unique)
+    if ($failedFiles.Count -eq 0) {
+      Write-Host "  ✓ fuzz 兜底后全部命中" -ForegroundColor Green
+    } else {
+      Write-Host "  fuzz 兜底后仍有 $($failedFiles.Count) 个文件存在 rejects（列表见末尾）" -ForegroundColor Yellow
+    }
+  }
+}
+
+# ---------- 4.6) 冲突冻结兜底 ----------
+# 目标官方版本与 base_tag 有出入时，少数文件的行补丁+锚点都覆盖不了。
+# 这时用「base 版本 + 本补丁层」里我们那份文件顶上，保证组装继续；
+# 报告里逐个列出被冻结的文件 —— 不是静默丢弃，而是「这次先这样，下次 repack 时 rebase」。
+if ($failedFiles.Count -gt 0 -and -not $NoFreeze) {
+  Write-Host "`n[4.6] 冲突冻结兜底（用 base 版本里我们的实现顶上）" -ForegroundColor Cyan
+  $baseOfficial = Join-Path $MagicDir "tmp-base-official"
+  if (-not (Test-Path $baseOfficial)) {
+    Write-Host "  克隆 base 官方 $($base.base_tag) → $baseOfficial"
+    git @gitProxyArgs clone --quiet --depth 1 --branch $base.base_tag $base.upstream $baseOfficial 2>&1 | Out-Null
+  }
+  $oursDir = Join-Path $env:TEMP "cc-switch-magic-base-ours"
+  if (Test-Path $oursDir) { Remove-Item -LiteralPath $oursDir -Recurse -Force }
+  & $PSCommandPath -TargetDir $oursDir -OfficialDir $baseOfficial -Version $base.base_tag -NoFreeze 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host "  [!] base 版本组装失败，冻结兜底不可用" -ForegroundColor Yellow
+  } else {
+    $frozen = @()
+    foreach ($rel in $failedFiles) {
+      $src = Join-Path $oursDir ($rel -replace '/', '\')
+      $dst = Join-Path $TargetDir ($rel -replace '/', '\')
+      if (Test-Path $src) {
+        Copy-Item -LiteralPath $src -Destination $dst -Force
+        $frozen += $rel
+      }
+      $rej = "$dst.rej"
+      if (Test-Path $rej) { Remove-Item -LiteralPath $rej -Force }
+    }
+    if ($frozen.Count -gt 0) {
+      Write-Host "  ⚠ 以下 $($frozen.Count) 个文件已冻结为 base（$($base.base_tag)）版本，未吸收官方本次改动：" -ForegroundColor Yellow
+      $frozen | Sort-Object | ForEach-Object { Write-Host "    - $_" -ForegroundColor Yellow }
+    }
+    $failedFiles = @($failedFiles | Where-Object { $frozen -notcontains $_ })
+  }
+}
 
 # ---------- 5) 锚点重放（加性改动的抗重构形态）----------
 # 官方重构会让行补丁的上下文失配 → 那些补丁整个 FAIL。但我们的很多改动是**加性**的

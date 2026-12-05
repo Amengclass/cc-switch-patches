@@ -10,11 +10,13 @@ param(
 $ErrorActionPreference = "Stop"
 
 # --- 结构化处理的文件（不走行级补丁，由 structured/ 合并脚本负责）---
-$structured = @(
-  "src/i18n/locales/zh.json",
-  "src/i18n/locales/en.json",
-  "src/i18n/locales/ja.json",
-  "src/i18n/locales/zh-TW.json",
+# 语言文件跟着官方走：官方加/减语言时自动同步，避免漏掉 de/ko/ru/tr 这类。
+$localeDir = Join-Path $OfficialDir "src/i18n/locales"
+$localeFiles = @()
+if (Test-Path $localeDir) {
+  $localeFiles = Get-ChildItem $localeDir -Filter *.json | ForEach-Object { "src/i18n/locales/$($_.Name)" }
+}
+$structured = @($localeFiles) + @(
   "src-tauri/Cargo.lock",
   "src-tauri/tauri.conf.json",
   "src-tauri/tauri.windows.conf.json"
@@ -104,7 +106,13 @@ Write-Host "== 4) 未分配的「实际改动」文件（需人工归类的漏�
 $reallyChanged = git diff --name-only
 $leftover = $reallyChanged | Where-Object { -not $assigned.ContainsKey($_) -and $structured -notcontains $_ } | Sort-Object
 Write-Host "   实际改动文件总数: $($reallyChanged.Count)（其中结构化处理 $($structured.Count) 个）"
+$leftoverCount = @($leftover).Count
 if ($leftover) { foreach ($l in $leftover) { Write-Host "   [漏网] $l" } } else { Write-Host "   (无 —— 所有改动文件都已归类)" }
 
 Pop-Location
+if ($leftoverCount -gt 0) {
+  Write-Host "== 失败：$leftoverCount 个改动文件没有归入任何主题（会在组装时丢失）==" -ForegroundColor Red
+  Write-Host "   请在 gen-patches.ps1 的 `$topics 里补上对应路径/前缀，或把文件归入 structured。" -ForegroundColor Yellow
+  exit 1
+}
 Write-Host "== 完成 ==" -ForegroundColor Green

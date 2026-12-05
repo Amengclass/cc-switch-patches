@@ -10,7 +10,21 @@ if (!officialDir || !ourDir || !outDir) {
   process.exit(1);
 }
 
-const LOCALES = ["zh", "en", "ja", "zh-TW"];
+// 语言列表跟着官方走：官方哪天加/减语言，这里自动跟上，不用手工维护。
+function detectLocales(dir) {
+  const localesDir = path.join(dir, "src", "i18n", "locales");
+  if (!fs.existsSync(localesDir)) return [];
+  return fs
+    .readdirSync(localesDir)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => f.replace(/\.json$/, ""))
+    .sort();
+}
+const LOCALES = detectLocales(officialDir);
+if (LOCALES.length === 0) {
+  console.error(`找不到官方语言文件: ${path.join(officialDir, "src", "i18n", "locales")}`);
+  process.exit(1);
+}
 
 /** 返回 ours 相对 base 的「新增 + 改值」delta（递归，只保留叶子差异） */
 function deepDiff(base, ours, trail = "") {

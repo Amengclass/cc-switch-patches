@@ -43,6 +43,12 @@ Write-Host "=== 重新打包补丁层 ===" -ForegroundColor Magenta
 Write-Host "  官方: $OfficialDir"
 Write-Host "  我们: $EditedRepo"
 
+# 0) 统一换行符：Windows 工作树常被写成 CRLF，官方 tarball 是 LF。
+#    不统一的话，git diff 会把「内容没变的文件」当成整份替换，补丁全是噪声。
+Write-Host "`n[0/3] 统一换行符（CRLF → LF）" -ForegroundColor Cyan
+node (Join-Path $MagicDir "scripts/normalize-eol.mjs") $EditedRepo
+if ($LASTEXITCODE -ne 0) { throw "换行符统一失败" }
+
 # 1) 重建 overlay（官方没有的文件 = 纯新增）
 Write-Host "`n[1/3] 重建 overlay" -ForegroundColor Cyan
 $overlayRoot = Join-Path $MagicDir "overlay"
@@ -70,6 +76,22 @@ Write-Host "`n[2/3] 重建补丁" -ForegroundColor Cyan
 # 3) 重建结构化载荷
 Write-Host "`n[3/3] 重建结构化载荷" -ForegroundColor Cyan
 node (Join-Path $MagicDir "scripts/gen-structured.mjs") $OfficialDir $EditedRepo (Join-Path $MagicDir "structured")
+
+# 4) 回环校验：用刚生成的补丁层重新组装一棵树，必须和当前树逐文件一致。
+#    这是「补丁层没漏东西」的机器证明：锚点托管的文件如果还有没写进 anchors 的改动，
+#    只会进补丁、不会生效 —— 平时很难发现，这里会直接报出来。
+Write-Host "`n[回环校验] 重新组装并逐文件比对" -ForegroundColor Cyan
+$roundTrip = Join-Path $env:TEMP "cc-switch-patches-roundtrip"
+if (Test-Path $roundTrip) { Remove-Item -LiteralPath $roundTrip -Recurse -Force }
+& (Join-Path $MagicDir "scripts/apply.ps1") -TargetDir $roundTrip -OfficialDir $OfficialDir -Version $Version
+if ($LASTEXITCODE -ne 0) { throw "回环组装失败：补丁或锚点没打全（见上面的 FAIL/✗）" }
+node (Join-Path $MagicDir "scripts/compare-trees.mjs") $EditedRepo $roundTrip
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "`n✗ 回环校验失败：补丁层无法复现当前树（上面列出的就是漏掉/多出的文件）" -ForegroundColor Red
+  Write-Host "  常见原因：锚点托管（anchors/*.json 的 file）里还有没写进锚点的改动。" -ForegroundColor Yellow
+  exit 1
+}
+Write-Host "  ✓ 回环一致：补丁层可完整复现当前树" -ForegroundColor Green
 
 # 更新 base.json 计数
 $base.overlay_count = (Get-ChildItem $overlayRoot -Recurse -File).Count
