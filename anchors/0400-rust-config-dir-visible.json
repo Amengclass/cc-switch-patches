@@ -1,0 +1,13 @@
+{
+  "$comment": "通用远端适配要复用官方自己的「应用 → 配置目录」映射（app_config_dir）。官方每新增一个应用都必须在这个 match 里登记，所以复用它 = 新应用自动获得远端路径，不需要我们再维护一份表。只需要把它对本 crate 可见。",
+  "file": "src-tauri/src/commands/mod.rs",
+  "topic": "暴露 config 模块（通用远端适配复用官方 app_config_dir）",
+  "edits": [
+    {
+      "why": "remote::generic 需要调用 commands::config::app_config_dir",
+      "find": "\nmod config;\n",
+      "replace": "\npub(crate) mod config;\n",
+      "expect": 1
+    }
+  ]
+}

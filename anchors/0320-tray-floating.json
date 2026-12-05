@@ -34,6 +34,30 @@
       "expect": 1
     },
     {
+      "why": "韩文文案（官方 v4.0.48 起新增的语言）",
+      "find": "lightweight_mode: \"경량 모드\",",
+      "replace": "lightweight_mode: \"경량 모드\",\n                floating_window: \"플로팅 위젯\",",
+      "expect": 1
+    },
+    {
+      "why": "德文文案（官方 v4.0.48 起新增的语言）",
+      "find": "lightweight_mode: \"Lightweight-Modus\",",
+      "replace": "lightweight_mode: \"Lightweight-Modus\",\n                floating_window: \"Schwebendes Widget\",",
+      "expect": 1
+    },
+    {
+      "why": "俄文文案（官方 v4.0.48 起新增的语言）",
+      "find": "lightweight_mode: \"Облегчённый режим\",",
+      "replace": "lightweight_mode: \"Облегчённый режим\",\n                floating_window: \"Плавающий виджет\",",
+      "expect": 1
+    },
+    {
+      "why": "土耳其文文案（官方 v4.0.48 起新增的语言）",
+      "find": "lightweight_mode: \"Hafif mod\",",
+      "replace": "lightweight_mode: \"Hafif mod\",\n                floating_window: \"Yüzen Bileşen\",",
+      "expect": 1
+    },
+    {
       "why": "悬浮窗面板复用同一套托盘文案（单一数据源）",
       "find": "    fn current() -> Self {",
       "replace": "    /// `pub(crate)`：悬浮窗面板复用同一套文案（单一数据源，两边不会各说各的）。\n    pub(crate) fn current() -> Self {",

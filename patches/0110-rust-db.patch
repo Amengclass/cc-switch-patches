@@ -1,29 +1,30 @@
 diff --git a/src-tauri/src/database/dao/mcp.rs b/src-tauri/src/database/dao/mcp.rs
-index 869bb3ad..82112f9e 100644
+index d0e8275..a9257b0 100644
 --- a/src-tauri/src/database/dao/mcp.rs
 +++ b/src-tauri/src/database/dao/mcp.rs
-@@ -9,7 +9,7 @@ use indexmap::IndexMap;
+@@ -10,8 +10,7 @@ use indexmap::IndexMap;
  use rusqlite::{params, OptionalExtension, Row};
  
  const MCP_SERVER_SELECT: &str =
--    "SELECT id, name, server_config, description, homepage, docs, tags, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes, enabled_mcode, enabled_pi FROM mcp_servers";
-+    "SELECT id, name, server_config, description, homepage, docs, tags, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes, enabled_mcode, enabled_pi, enabled_openclaw FROM mcp_servers";
- 
+-    "SELECT id, name, server_config, description, homepage, docs, tags, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes, enabled_mcode, enabled_pi, enabled_agy, enabled_kimi, enabled_omp, enabled_dsh, enabled_copilot, enabled_workbuddy, enabled_codebuddy, enabled_zcode, enabled_qoder FROM mcp_servers";
+-
++    "SELECT id, name, server_config, description, homepage, docs, tags, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes, enabled_mcode, enabled_pi, enabled_agy, enabled_kimi, enabled_omp, enabled_dsh, enabled_copilot, enabled_workbuddy, enabled_codebuddy, enabled_zcode, enabled_qoder, enabled_openclaw FROM mcp_servers";
  fn row_to_mcp_server(row: &Row<'_>) -> rusqlite::Result<(String, McpServer)> {
      let id: String = row.get(0)?;
-@@ -44,6 +44,7 @@ fn row_to_mcp_server(row: &Row<'_>) -> rusqlite::Result<(String, McpServer)> {
-                 hermes: enabled_hermes,
-                 mcode: row.get(13)?,
-                 pi: row.get(14)?,
-+                openclaw: row.get(15)?,
+     let name: String = row.get(1)?;
+@@ -53,6 +52,7 @@ fn row_to_mcp_server(row: &Row<'_>) -> rusqlite::Result<(String, McpServer)> {
+                 codebuddy: row.get(21)?,
+                 zcode: row.get(22)?,
+                 qoder: row.get(23)?,
++                openclaw: row.get(24)?,
              },
              description,
              homepage,
 diff --git a/src-tauri/src/database/dao/mod.rs b/src-tauri/src/database/dao/mod.rs
-index bb78f307..95bcde86 100644
+index 17ead5e..c9d1001 100644
 --- a/src-tauri/src/database/dao/mod.rs
 +++ b/src-tauri/src/database/dao/mod.rs
-@@ -9,6 +9,8 @@ pub mod prompts;
+@@ -10,6 +10,8 @@ pub mod prompts;
  pub mod providers;
  pub mod providers_seed;
  pub mod proxy;
@@ -32,18 +33,30 @@ index bb78f307..95bcde86 100644
  pub mod settings;
  pub mod skills;
  pub mod stream_check;
+diff --git a/src-tauri/src/database/dao/skills.rs b/src-tauri/src/database/dao/skills.rs
+index 69110e6..94bfc8c 100644
+--- a/src-tauri/src/database/dao/skills.rs
++++ b/src-tauri/src/database/dao/skills.rs
+@@ -47,6 +47,7 @@ fn row_to_installed_skill(row: &rusqlite::Row<'_>) -> rusqlite::Result<Installed
+             codebuddy: row.get(24)?,
+             zcode: row.get(25)?,
+             qoder: row.get(26)?,
++            openclaw: false,
+         },
+         installed_at: row.get(14)?,
+         content_hash: row.get(15)?,
 diff --git a/src-tauri/src/database/schema.rs b/src-tauri/src/database/schema.rs
-index debf5db9..df140201 100644
+index 414b83b..ace6c99 100644
 --- a/src-tauri/src/database/schema.rs
 +++ b/src-tauri/src/database/schema.rs
-@@ -69,12 +69,24 @@ impl Database {
-             enabled_opencode BOOLEAN NOT NULL DEFAULT 0,
-             enabled_mcode BOOLEAN NOT NULL DEFAULT 0,
-             enabled_hermes BOOLEAN NOT NULL DEFAULT 0,
--            enabled_pi BOOLEAN NOT NULL DEFAULT 0
-+            enabled_pi BOOLEAN NOT NULL DEFAULT 0,
-+            enabled_openclaw BOOLEAN NOT NULL DEFAULT 0
-         )",
+@@ -109,12 +109,23 @@ impl Database {
+             enabled_pi BOOLEAN NOT NULL DEFAULT 0,
+             enabled_omp BOOLEAN NOT NULL DEFAULT 0,
+             enabled_zcode BOOLEAN NOT NULL DEFAULT 0,
+-            enabled_qoder BOOLEAN NOT NULL DEFAULT 0
+-        )",
++            enabled_qoder BOOLEAN NOT NULL DEFAULT 0,
++            enabled_openclaw BOOLEAN NOT NULL DEFAULT 0        )",
              [],
          )
          .map_err(|e| AppError::Database(e.to_string()))?;
@@ -62,7 +75,7 @@ index debf5db9..df140201 100644
          // 4. Prompts 表
          conn.execute("CREATE TABLE IF NOT EXISTS prompts (
              id TEXT NOT NULL, app_type TEXT NOT NULL, name TEXT NOT NULL, content TEXT NOT NULL,
-@@ -354,6 +366,29 @@ impl Database {
+@@ -417,6 +428,29 @@ impl Database {
          )
          .map_err(|e| AppError::Database(e.to_string()))?;
  
@@ -92,7 +105,7 @@ index debf5db9..df140201 100644
          // 修复跑过未发布开发版的库：current 标记曾是全局 key，现按应用分组
          // （随 v12 定稿为 current_profile_id_<scope>，不单独 bump 版本）
          if conn
-@@ -433,6 +468,11 @@ impl Database {
+@@ -496,6 +530,11 @@ impl Database {
              [],
          );
  

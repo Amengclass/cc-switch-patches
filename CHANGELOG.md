@@ -5,6 +5,43 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 本项目的「版本号」对应**所基于的官方版本**（如 `3.20.1` = 基于官方 v3.20.1）。
 
+## [4.0.48-1] - 2026-12-05
+
+基于官方 **v4.0.48** 的补丁层。这是补丁层第一次「完全由流水线产出」：手工适配的树只作为参考，
+最终以 `repack → apply → 回环校验` 的结果为准。
+
+### Added
+
+- **远端覆盖官方 v4.0.48 全部应用**：Claude / Codex / Gemini / Grok Build / OpenCode / OpenClaw /
+  Hermes / Pi / MiniMax Code 之外，新增的 Kimi Code、DeepSeek Harness、Antigravity、Oh My Pi、
+  Copilot CLI、WorkBuddy、CodeBuddy、ZCode、Qoder 均有完整的供应商读写/切换、MCP、技能、提示词、会话支持
+- **通用远端兜底 `remote/generic.rs`**：官方以后新增应用时，配置目录直接复用官方自己的
+  `app_config_dir(app)`（官方每加一个应用必须在那里登记），MCP / 技能 / 提示词按常见文件名探测，
+  不再需要为每个新应用手写一张表；供应商在远端 SSOT 的增删改查对任意应用都成立
+- **通用 live 写入**：切换供应商时按配置文件扩展名选 JSON / TOML / YAML 后端，把 `settingsConfig`
+  深合并进远端配置（只覆盖它给出的键，其余内容原样保留），写前留 `.bak`；结构不支持时明确报错。
+  新应用无需任何代码即可完成「切换并生效」
+- **回环校验**：`repack.ps1` 生成补丁后会自动重新组装一棵树并逐文件比对，锚点托管文件里
+  任何没写进 `anchors/*.json` 的改动都会在这一步报错，而不是静默丢失
+- Claude Code Desktop 的目标选择器改为**只读「本机」占位**：切到该应用时侧栏高度不变，应用列表不再抖动；
+  占位本身用禁用样式（灰字 + 虚线描边 + 降低不透明度 + `not-allowed` 光标），一眼能看出不可切换
+- 远端 MCP / 技能 / 提示词 / 会话对 v4.0.48 新增应用的路径与格式适配（含 DSH profile 级 MCP、
+  CodeBuddy 路径探测、Qoder 国内/国际版、WorkBuddy 账号目录）
+
+### Changed
+
+- 补丁层基线 `v4.0.4` → `v4.0.48`：overlay 67 个、主题补丁 10 个、锚点 8 个、i18n delta 4205 个叶子
+- i18n 语言列表改为**跟随官方目录自动发现**：官方新增 de / ko / ru / tr 后不再需要手工补列表
+- `repack.ps1` 在打包前统一换行符（CRLF → LF）：避免 Windows 工作树的换行差异让整个文件进补丁
+- `gen-patches.ps1` 遇到「没有归入任何主题」的改动文件直接失败，不再静默丢弃
+- 锚点加固：只认函数名/字段名而不认参数列表（`parse_session_lines` 在 v4.0.48 变成多行签名仍能命中），
+  并补上托盘文案在 ko / de / ru / tr 的条目
+
+### Fixed
+
+- 上一版锚点会误删 `use std::fs::File;`（v4.0.48 里该导入仍被其它函数使用）导致编译失败
+- 远端会话扫描对未知应用不再 `unreachable!()` panic，降级为空列表
+
 ## [4.0.4-2] - 2026-12-05
 
 基于官方 **v4.0.4** 的补丁层修订。

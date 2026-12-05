@@ -1,14 +1,19 @@
 {
   "upstream": "https://github.com/farion1231/cc-switch.git",
-  "base_tag": "v4.0.4",
-  "base_commit": "a29a4f3868e9c6ffc2212957cfa66a718642e344",
-  "overlay_count": 56,
+  "base_tag": "v4.0.48",
+  "base_commit": "597a3e25df5b4e8f3d0e6663fc3d81b0671b69ab",
+  "overlay_count": 67,
   "patch_count": 10,
+  "anchor_count": 7,
   "structured": {
     "i18n_locales": [
-      "zh",
+      "de",
       "en",
       "ja",
+      "ko",
+      "ru",
+      "tr",
+      "zh",
       "zh-TW"
     ],
     "config_overrides": "src-tauri/tauri.conf.json, src-tauri/tauri.windows.conf.json"

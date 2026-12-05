@@ -1,5 +1,6 @@
-# 由 repack.ps1 克隆的官方源码（临时）
+# 由 repack.ps1 / apply.ps1 克隆的官方源码（临时缓存）
 tmp-official/
+tmp-base-official/
 
 # 若在本仓库内组装/构建
 node_modules/

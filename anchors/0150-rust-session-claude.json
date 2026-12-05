@@ -1,24 +1,18 @@
 {
-  "$comment": "会话解析本机/远端共用：v4.0.4 官方已自带 scan_session_file + parse_session_lines。这里只补远端真正用到的部分：暴露 parse_session_lines / is_agent_session，并把 load_messages 拆出纯解析函数 parse_messages_from_content。",
+  "$comment": "会话解析本机/远端共用：v4.0.4 官方已自带 scan_session_file + parse_session_lines。这里只补远端真正用到的部分：暴露 parse_session_lines / is_agent_session，并把 load_messages 拆出纯解析函数 parse_messages_from_content。注意 v4.0.48 起 parse_session_lines 是多行签名（多了 relocated_cwd 参数），锚点只认函数名，不认参数列表。",
   "file": "src-tauri/src/session_manager/providers/claude.rs",
   "topic": "会话解析本机/远端共用（纯解析函数 + 可见性）",
   "edits": [
     {
-      "why": "load_messages 改用 std::fs::read 后不再需要 File（官方为 BufReader 导入的）",
-      "find": "use std::fs::File;\n",
-      "replace": "",
-      "expect": 1
-    },
-    {
-      "why": "远端 sessions 复用纯解析函数（remote/sessions.rs 调用 parse_session_lines）",
-      "find": "fn parse_session_lines(path: &Path, head: Vec<String>, tail: Vec<String>) -> Option<SessionMeta> {",
-      "replace": "pub(crate) fn parse_session_lines(\n    path: &Path,\n    head: Vec<String>,\n    tail: Vec<String>,\n) -> Option<SessionMeta> {",
+      "why": "远端 sessions 复用纯解析函数（remote/sessions.rs 调用 parse_session_lines）。只改可见性，签名随官方演进。",
+      "find": "\nfn parse_session_lines(",
+      "replace": "\npub(crate) fn parse_session_lines(",
       "expect": 1
     },
     {
       "why": "远端 sessions 用同一份 agent 会话判定（不复制逻辑，官方以后加排除条件自动继承）",
-      "find": "fn is_agent_session(path: &Path) -> bool {",
-      "replace": "pub(crate) fn is_agent_session(path: &Path) -> bool {",
+      "find": "\nfn is_agent_session(",
+      "replace": "\npub(crate) fn is_agent_session(",
       "expect": 1
     },
     {

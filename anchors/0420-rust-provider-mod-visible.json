@@ -1,0 +1,13 @@
+{
+  "$comment": "远端用量查询复用官方 commands::provider::query_usage_for_provider（同一份用量逻辑，不复制）。只需要把模块对本 crate 可见。",
+  "file": "src-tauri/src/commands/mod.rs",
+  "topic": "暴露 provider 命令模块（远端用量复用官方实现）",
+  "edits": [
+    {
+      "why": "remote/commands.rs 调用 crate::commands::provider::query_usage_for_provider",
+      "find": "\nmod provider;\n",
+      "replace": "\npub(crate) mod provider;\n",
+      "expect": 1
+    }
+  ]
+}

@@ -1,27 +1,27 @@
 diff --git a/src/components/UsageFooter.tsx b/src/components/UsageFooter.tsx
-index fe21720c..c2c26947 100644
+index 3c7b377..c403ee8 100644
 --- a/src/components/UsageFooter.tsx
 +++ b/src/components/UsageFooter.tsx
 @@ -26,6 +26,9 @@ interface UsageFooterProps {
+   providerId: string;
+   appId: AppId;
    usageEnabled: boolean; // 是否启用了用量查询
-   isCurrent: boolean; // 是否为当前激活的供应商
-   isInConfig?: boolean; // OpenCode: 是否已添加到配置
 +  /** 远端目标：有值时余量查询读目标机自己的 SSOT */
 +  remoteTargetId?: string;
 +  remoteContainerId?: string;
    inline?: boolean; // 是否内联显示（在按钮左侧）
  }
  
-@@ -103,6 +106,8 @@ const UsageFooter: React.FC<UsageFooterProps> = ({
+@@ -101,6 +104,8 @@ const UsageFooter: React.FC<UsageFooterProps> = ({
+   providerId,
+   appId,
    usageEnabled,
-   isCurrent,
-   isInConfig = false,
 +  remoteTargetId,
 +  remoteContainerId,
    inline = false,
  }) => {
    const { t } = useTranslation();
-@@ -125,6 +130,9 @@ const UsageFooter: React.FC<UsageFooterProps> = ({
+@@ -120,6 +125,9 @@ const UsageFooter: React.FC<UsageFooterProps> = ({
    } = useUsageQuery(providerId, appId, {
      enabled: usageEnabled,
      autoQueryInterval,
@@ -31,28 +31,16 @@ index fe21720c..c2c26947 100644
    });
    const refresh = () => refetch();
  
-diff --git a/src/components/apps/AppsPage.tsx b/src/components/apps/AppsPage.tsx
-index 34e16261..b67405c1 100644
---- a/src/components/apps/AppsPage.tsx
-+++ b/src/components/apps/AppsPage.tsx
-@@ -147,7 +147,6 @@ export function AppsPage() {
-   const visibilitySwitch = (app: AppId) => (
-     <Switch
-       size="sm"
--      tone="neutral"
-       checked={visibleApps[app]}
-       disabled={!settings || (visibleApps[app] && visibleCount <= 1)}
-       onCheckedChange={(checked) => setVisible(app, checked)}
 diff --git a/src/components/common/FullScreenPanel.tsx b/src/components/common/FullScreenPanel.tsx
-index aa52e5b6..bb9c5e45 100644
+index 87bd660..bb83c88 100644
 --- a/src/components/common/FullScreenPanel.tsx
 +++ b/src/components/common/FullScreenPanel.tsx
 @@ -22,8 +22,12 @@ interface FullScreenPanelProps {
    onClose: () => void;
    children: React.ReactNode;
    footer?: React.ReactNode;
--  /** Entry/exit motion. Nested navigation panels can opt into a horizontal transition. */
--  motionPreset?: "fade" | "slide-from-right";
+-  /** Defaults to no motion to avoid revealing the underlying page during panel transitions. */
+-  motionPreset?: "none" | "slide-from-right";
 +  /**
 +   * Entry/exit motion. Nested navigation panels can opt into a horizontal transition.
 +   * `none`：直接切换、不做淡入淡出——大面积全屏页淡入时底层内容会透出来，
@@ -62,10 +50,11 @@ index aa52e5b6..bb9c5e45 100644
    /**
     * 覆盖内容区滚动容器的内边距/间距类。默认 `px-6 py-6 space-y-6`。
     * 通过 `cn`(twMerge) 合并，传入如 `pt-3` 只覆盖顶部内边距，其余保持默认。
-@@ -82,8 +86,9 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
+@@ -89,9 +93,9 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
    );
    const { t } = useTranslation();
    const prefersReducedMotion = useReducedMotion();
+-  const disableMotion = motionPreset === "none" || prefersReducedMotion;
 +  const noMotion = motionPreset === "none" || Boolean(prefersReducedMotion);
    const shouldSlideFromRight =
 -    motionPreset === "slide-from-right" && !prefersReducedMotion;
@@ -73,11 +62,11 @@ index aa52e5b6..bb9c5e45 100644
  
    React.useEffect(() => {
      if (!isOpen) return;
-@@ -135,18 +140,32 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
+@@ -153,24 +157,32 @@ export const FullScreenPanel: React.FC<FullScreenPanelProps> = ({
        {isOpen && (
          <motion.div
            initial={
--            prefersReducedMotion
+-            disableMotion
 +            noMotion
                ? false
                : shouldSlideFromRight
@@ -85,25 +74,25 @@ index aa52e5b6..bb9c5e45 100644
                  : { opacity: 0 }
            }
 -          animate={shouldSlideFromRight ? { x: 0 } : { opacity: 1 }}
--          exit={shouldSlideFromRight ? { x: "100%" } : { opacity: 0 }}
++          // 无动画时也要显式给终态：Framer Motion 不会自动补 opacity，
++          // 首帧缺少内联 opacity 会短暂透出底页（「闪一下」）。
 +          animate={
-+            noMotion
-+              ? undefined
-+              : shouldSlideFromRight
-+                ? { x: 0 }
-+                : { opacity: 1 }
++            shouldSlideFromRight
++              ? { x: 0 }
++              : { opacity: 1 }
 +          }
-+          exit={
+           exit={
+-            disableMotion
 +            noMotion
-+              ? undefined
-+              : shouldSlideFromRight
-+                ? { x: "100%" }
-+                : { opacity: 0 }
-+          }
+               ? { opacity: 1 }
+               : shouldSlideFromRight
+                 ? { x: "100%" }
+                 : { opacity: 0 }
+           }
            transition={
 -            shouldSlideFromRight
 -              ? { duration: 0.26, ease: [0.22, 1, 0.36, 1] }
--              : { duration: prefersReducedMotion ? 0 : 0.2 }
+-              : { duration: disableMotion ? 0 : 0.2 }
 +            noMotion
 +              ? { duration: 0 }
 +              : shouldSlideFromRight
@@ -113,7 +102,7 @@ index aa52e5b6..bb9c5e45 100644
            className={cn(
              "inset-0 z-[60] flex flex-col bg-app",
 diff --git a/src/components/hermes/HermesMemoryPanel.tsx b/src/components/hermes/HermesMemoryPanel.tsx
-index 2707b593..7be29f5d 100644
+index 05d4e82..5d8f1bd 100644
 --- a/src/components/hermes/HermesMemoryPanel.tsx
 +++ b/src/components/hermes/HermesMemoryPanel.tsx
 @@ -1,4 +1,4 @@
@@ -174,7 +163,7 @@ index 2707b593..7be29f5d 100644
  
    // 只在第一次读到文件时填草稿；保存后的重新读取不覆盖正在编辑的内容
    useEffect(() => {
-@@ -256,24 +265,38 @@ const MemoryTabPane: React.FC<MemoryTabPaneProps> = ({
+@@ -258,24 +267,38 @@ const MemoryTabPane: React.FC<MemoryTabPaneProps> = ({
    );
  };
  
@@ -216,7 +205,7 @@ index 2707b593..7be29f5d 100644
  
    const limitOf = (kind: HermesMemoryKind) =>
      (kind === "memory" ? limits?.memory : limits?.user) ??
-@@ -313,15 +336,18 @@ const HermesMemoryPanel: React.FC<HermesMemoryPanelProps> = ({
+@@ -315,15 +338,18 @@ const HermesMemoryPanel: React.FC<HermesMemoryPanelProps> = ({
            ),
          }))}
          trailing={
@@ -244,7 +233,7 @@ index 2707b593..7be29f5d 100644
          }
        />
  
-@@ -341,7 +367,8 @@ const HermesMemoryPanel: React.FC<HermesMemoryPanelProps> = ({
+@@ -343,7 +369,8 @@ const HermesMemoryPanel: React.FC<HermesMemoryPanelProps> = ({
              kind={kind}
              limit={limitOf(kind)}
              enabled={enabledOf(kind)}
@@ -255,11 +244,11 @@ index 2707b593..7be29f5d 100644
          </div>
        ))}
 diff --git a/src/components/mcp/McpFormModal.tsx b/src/components/mcp/McpFormModal.tsx
-index 0052cf46..73d3debb 100644
+index 698faa7..57fce12 100644
 --- a/src/components/mcp/McpFormModal.tsx
 +++ b/src/components/mcp/McpFormModal.tsx
-@@ -77,6 +77,9 @@ interface McpFormModalProps {
-   visibleAppIds?: McpAppId[];
+@@ -86,6 +86,9 @@ interface McpFormModalProps {
+   visibleAppIds?: AppIdWith<"mcp">[];
    onSave: () => void | Promise<void>;
    onClose: () => void;
 +  /** 远端目标（本补丁层）：非空时批量写入写该目标 SSOT */
@@ -268,8 +257,8 @@ index 0052cf46..73d3debb 100644
  }
  
  const emptyMeta = (): MetaDraft => ({
-@@ -121,9 +124,11 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
-   visibleAppIds = MCP_APP_IDS,
+@@ -130,9 +133,11 @@ const McpFormModal: React.FC<McpFormModalProps> = ({
+   visibleAppIds = APP_IDS_WITH.mcp,
    onSave,
    onClose,
 +  remoteTargetId,
@@ -282,10 +271,10 @@ index 0052cf46..73d3debb 100644
    const existingIds = useMemo(
      () => Object.keys(existingServers),
 diff --git a/src/components/mcp/UnifiedMcpPanel.tsx b/src/components/mcp/UnifiedMcpPanel.tsx
-index 146fb37d..cb61df20 100644
+index 0987e6b..1960935 100644
 --- a/src/components/mcp/UnifiedMcpPanel.tsx
 +++ b/src/components/mcp/UnifiedMcpPanel.tsx
-@@ -103,6 +103,9 @@ const failKey = (id: string, app: McpAppId) => `${id}\u0000${app}`;
+@@ -147,6 +147,9 @@ const failKey = (id: string, app: AppIdWith<"mcp">) => `${id}\u0000${app}`;
  
  interface UnifiedMcpPanelProps {
    onInteractionBlockedChange?: (blocked: boolean) => void;
@@ -295,7 +284,7 @@ index 146fb37d..cb61df20 100644
  }
  
  interface ImportReport {
-@@ -117,6 +120,8 @@ interface ImportReport {
+@@ -161,6 +164,8 @@ interface ImportReport {
   */
  const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
    onInteractionBlockedChange,
@@ -303,18 +292,19 @@ index 146fb37d..cb61df20 100644
 +  remoteContainerId,
  }) => {
    const { t } = useTranslation();
-   const appIds = useVisibleAppIds(MCP_APP_IDS);
-@@ -141,12 +146,24 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
+   const appIds = useVisibleAppIds(APP_IDS_WITH.mcp);
+@@ -185,13 +190,25 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
      isError,
      error: loadError,
      refetch,
 -  } = useAllMcpServers();
++  } = useAllMcpServers(remoteTargetId, remoteContainerId);
+   const connectivity = useMcpConnectivity(isError ? undefined : serversMap);
 -  const toggleAppMutation = useToggleMcpApp();
 -  const bulkToggleAppMutation = useBulkToggleMcpApp();
 -  const deleteServerMutation = useDeleteMcpServer();
 -  const importMutation = useImportMcpFromApps();
 -  const resyncMutation = useResyncMcpToApps();
-+  } = useAllMcpServers(remoteTargetId, remoteContainerId);
 +  const toggleAppMutation = useToggleMcpApp(remoteTargetId, remoteContainerId);
 +  const bulkToggleAppMutation = useBulkToggleMcpApp(
 +    remoteTargetId,
@@ -335,7 +325,7 @@ index 146fb37d..cb61df20 100644
  
    const mutationPending =
      toggleAppMutation.isPending ||
-@@ -1021,6 +1038,8 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
+@@ -1149,6 +1166,8 @@ const UnifiedMcpPanel: React.FC<UnifiedMcpPanelProps> = ({
            visibleAppIds={appIds}
            onSave={() => setDrawer(null)}
            onClose={() => setDrawer(null)}
@@ -345,7 +335,7 @@ index 146fb37d..cb61df20 100644
        )}
  
 diff --git a/src/components/openclaw/AgentsDefaultsPanel.tsx b/src/components/openclaw/AgentsDefaultsPanel.tsx
-index 3423b1a4..34801c57 100644
+index 3423b1a..34801c5 100644
 --- a/src/components/openclaw/AgentsDefaultsPanel.tsx
 +++ b/src/components/openclaw/AgentsDefaultsPanel.tsx
 @@ -5,6 +5,7 @@ import { toast } from "@/lib/toast";
@@ -378,7 +368,7 @@ index 3423b1a4..34801c57 100644
    const [defaults, setDefaults] = useState<OpenClawAgentsDefaults | null>(null);
    const [primaryModel, setPrimaryModel] = useState("");
 diff --git a/src/components/openclaw/EnvPanel.tsx b/src/components/openclaw/EnvPanel.tsx
-index 4c60ac2e..ad861eb6 100644
+index 6dcae09..b39dd1a 100644
 --- a/src/components/openclaw/EnvPanel.tsx
 +++ b/src/components/openclaw/EnvPanel.tsx
 @@ -2,16 +2,24 @@ import React, { useEffect, useState } from "react";
@@ -411,7 +401,7 @@ index 4c60ac2e..ad861eb6 100644
    const [isDarkMode, setIsDarkMode] = useState(false);
  
 diff --git a/src/components/openclaw/ToolsPanel.tsx b/src/components/openclaw/ToolsPanel.tsx
-index 28c90cd0..d94bee2d 100644
+index 1fb95ad..7dc81d7 100644
 --- a/src/components/openclaw/ToolsPanel.tsx
 +++ b/src/components/openclaw/ToolsPanel.tsx
 @@ -2,7 +2,11 @@ import React, { useEffect, useMemo, useState } from "react";
@@ -446,7 +436,7 @@ index 28c90cd0..d94bee2d 100644
    const [allowList, setAllowList] = useState<ListItem[]>([]);
    const [denyList, setDenyList] = useState<ListItem[]>([]);
 diff --git a/src/components/openclaw/hooks/useOpenClawModelOptions.ts b/src/components/openclaw/hooks/useOpenClawModelOptions.ts
-index 974162b6..52e85a22 100644
+index 974162b..52e85a2 100644
 --- a/src/components/openclaw/hooks/useOpenClawModelOptions.ts
 +++ b/src/components/openclaw/hooks/useOpenClawModelOptions.ts
 @@ -1,5 +1,6 @@
@@ -485,7 +475,7 @@ index 974162b6..52e85a22 100644
    const options = useMemo<ModelOption[]>(() => {
      const allProviders = providersData?.providers;
 diff --git a/src/components/prompts/PiNativePromptResources.tsx b/src/components/prompts/PiNativePromptResources.tsx
-index b315b8d8..ca039b1e 100644
+index 0f6f868..3af393e 100644
 --- a/src/components/prompts/PiNativePromptResources.tsx
 +++ b/src/components/prompts/PiNativePromptResources.tsx
 @@ -39,6 +39,14 @@ import {
@@ -663,7 +653,7 @@ index b315b8d8..ca039b1e 100644
      onSuccess: (nextSnapshot) => {
        queryClient.setQueryData<PiPromptFileSnapshot>(queryKey, nextSnapshot);
        showPromptToast(t, {
-@@ -331,18 +448,18 @@ function PiInstructionFileEditor({
+@@ -333,18 +450,18 @@ function PiInstructionFileEditor({
  }
  
  /** Pi · 系统提示：两个固定文件，文件存在就生效，不加启用开关（Pi 规范 §5）。 */
@@ -687,7 +677,7 @@ index b315b8d8..ca039b1e 100644
      }),
    ];
  
-@@ -354,11 +471,13 @@ export function PiSystemPromptFiles() {
+@@ -356,11 +473,13 @@ export function PiSystemPromptFiles() {
      }: {
        kind: EditablePiPromptFileKind;
        snapshot: PiPromptFileSnapshot;
@@ -703,7 +693,7 @@ index b315b8d8..ca039b1e 100644
        const blank = !snapshot.content.trim();
        showPromptToast(t, {
          title: t(
-@@ -375,20 +494,23 @@ export function PiSystemPromptFiles() {
+@@ -377,20 +496,23 @@ export function PiSystemPromptFiles() {
          onUndo: blank
            ? undefined
            : async () => {
@@ -730,7 +720,7 @@ index b315b8d8..ca039b1e 100644
      },
    });
  
-@@ -492,6 +614,7 @@ export function PiSystemPromptFiles() {
+@@ -494,6 +616,7 @@ export function PiSystemPromptFiles() {
                  onDelete={(snapshot) =>
                    remove.mutate({ kind: file.kind, snapshot })
                  }
@@ -738,7 +728,7 @@ index b315b8d8..ca039b1e 100644
                />
              ) : null}
            </li>
-@@ -508,6 +631,7 @@ interface PiPromptTemplateEditorProps {
+@@ -510,6 +633,7 @@ interface PiPromptTemplateEditorProps {
    existingSlugs: Set<string>;
    onClose: () => void;
    onChanged: () => Promise<void>;
@@ -746,7 +736,7 @@ index b315b8d8..ca039b1e 100644
  }
  
  function PiPromptTemplateEditor({
-@@ -515,6 +639,7 @@ function PiPromptTemplateEditor({
+@@ -517,6 +641,7 @@ function PiPromptTemplateEditor({
    existingSlugs,
    onClose,
    onChanged,
@@ -754,7 +744,7 @@ index b315b8d8..ca039b1e 100644
  }: PiPromptTemplateEditorProps) {
    const { t } = useTranslation();
    const baseId = useId();
-@@ -568,11 +693,12 @@ function PiPromptTemplateEditor({
+@@ -570,11 +695,12 @@ function PiPromptTemplateEditor({
    const save = useMutation({
      mutationKey: PI_PROMPT_SAVE_MUTATION_KEY,
      mutationFn: () =>
@@ -768,7 +758,7 @@ index b315b8d8..ca039b1e 100644
        ),
      onSuccess: async (saved) => {
        await onChanged();
-@@ -754,33 +880,37 @@ interface PiPromptTemplatesProps {
+@@ -762,33 +888,37 @@ interface PiPromptTemplatesProps {
    /** 搜索框在页面工具行里，这里只按它过滤 */
    search?: string;
    onClearSearch?: () => void;
@@ -810,7 +800,7 @@ index b315b8d8..ca039b1e 100644
      onSuccess: async (_removed, template) => {
        setEditor(null);
        await refresh();
-@@ -791,11 +921,22 @@ export const PiPromptTemplates = forwardRef<
+@@ -799,11 +929,22 @@ export const PiPromptTemplates = forwardRef<
          })}${t("pi.prompts.reloadAfterDelete")}`,
          undoneTitle: t("pi.prompts.templateRestored", { slug: template.slug }),
          onUndo: async () => {
@@ -838,7 +828,7 @@ index b315b8d8..ca039b1e 100644
            await refresh();
          },
        });
-@@ -1019,6 +1160,7 @@ export const PiPromptTemplates = forwardRef<
+@@ -1027,8 +1168,22 @@ export const PiPromptTemplates = forwardRef<
            existingSlugs={existingSlugs}
            onClose={() => setEditor(null)}
            onChanged={refresh}
@@ -846,23 +836,23 @@ index b315b8d8..ca039b1e 100644
          />
        )}
      </>
-@@ -1029,11 +1171,11 @@ export const PiPromptTemplates = forwardRef<
-  * Kept as a compatibility export for callers that render the native resources
-  * directly. The Pi page itself places these sections in separate segments.
-  */
--export function PiNativePromptResources() {
+   );
+ });
++
++/**
++ * Kept as a compatibility export for callers that render the native resources
++ * directly. The Pi page itself places these sections in separate segments.
++ */
 +export function PiNativePromptResources(ctx?: PiPromptRemoteCtx) {
-   return (
-     <div className="space-y-6">
--      <PiSystemPromptFiles />
--      <PiPromptTemplates />
++  return (
++    <div className="space-y-6">
 +      <PiSystemPromptFiles {...ctx} />
 +      <PiPromptTemplates ctx={ctx} />
-     </div>
-   );
- }
++    </div>
++  );
++}
 diff --git a/src/components/prompts/PiPromptPanel.tsx b/src/components/prompts/PiPromptPanel.tsx
-index 6b16edc3..b3764238 100644
+index 6b16edc..b376423 100644
 --- a/src/components/prompts/PiPromptPanel.tsx
 +++ b/src/components/prompts/PiPromptPanel.tsx
 @@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
@@ -1024,7 +1014,7 @@ index 6b16edc3..b3764238 100644
        ) : null}
      </PromptPageFrame>
 diff --git a/src/components/prompts/PromptCopyDialog.tsx b/src/components/prompts/PromptCopyDialog.tsx
-index 4cb5f63f..f2573603 100644
+index 4cb5f63..f257360 100644
 --- a/src/components/prompts/PromptCopyDialog.tsx
 +++ b/src/components/prompts/PromptCopyDialog.tsx
 @@ -10,6 +10,7 @@ import {
@@ -1076,7 +1066,7 @@ index 4cb5f63f..f2573603 100644
    });
    const sameName = (index: number) =>
 diff --git a/src/components/prompts/PromptPageFrame.tsx b/src/components/prompts/PromptPageFrame.tsx
-index baac860d..1cabfc96 100644
+index baac860..1cabfc9 100644
 --- a/src/components/prompts/PromptPageFrame.tsx
 +++ b/src/components/prompts/PromptPageFrame.tsx
 @@ -25,6 +25,7 @@ import {
@@ -1155,7 +1145,7 @@ index baac860d..1cabfc96 100644
      })),
    });
 diff --git a/src/components/prompts/PromptPanel.tsx b/src/components/prompts/PromptPanel.tsx
-index 65004714..bc670bb3 100644
+index 6500471..bc670bb 100644
 --- a/src/components/prompts/PromptPanel.tsx
 +++ b/src/components/prompts/PromptPanel.tsx
 @@ -32,6 +32,9 @@ export interface PromptPanelProps {
@@ -1351,7 +1341,7 @@ index 65004714..bc670bb3 100644
      );
    }
 diff --git a/src/components/prompts/usePromptPageCommon.ts b/src/components/prompts/usePromptPageCommon.ts
-index 63ecf59b..a5fbb053 100644
+index 63ecf59..a5fbb05 100644
 --- a/src/components/prompts/usePromptPageCommon.ts
 +++ b/src/components/prompts/usePromptPageCommon.ts
 @@ -9,12 +9,16 @@ import type { PromptMoreItem } from "./PromptPageFrame";
@@ -1437,7 +1427,7 @@ index 63ecf59b..a5fbb053 100644
    return { location, fileName, displayPath, invalidate, moreItems };
  }
 diff --git a/src/components/providers/AddProviderDialog.tsx b/src/components/providers/AddProviderDialog.tsx
-index d145fafb..e39172bd 100644
+index e030655..29fd56e 100644
 --- a/src/components/providers/AddProviderDialog.tsx
 +++ b/src/components/providers/AddProviderDialog.tsx
 @@ -53,6 +53,9 @@ interface AddProviderDialogProps {
@@ -1459,9 +1449,9 @@ index d145fafb..e39172bd 100644
  }: AddProviderDialogProps) {
    const { t } = useTranslation();
    // OpenCode and OpenClaw don't support universal providers
-@@ -513,6 +518,8 @@ export function AddProviderDialog({
-       onSubmittingChange={setIsFormSubmitting}
+@@ -584,6 +589,8 @@ export function AddProviderDialog({
        onSubmitReadyChange={handleSubmitReadyChange}
+       onAccountLoginChange={handleAccountLoginChange}
        showButtons={false}
 +      remoteTargetId={remoteTargetId}
 +      remoteContainerId={remoteContainerId}
@@ -1469,13 +1459,13 @@ index d145fafb..e39172bd 100644
          appId === "claude" ? (claudeLiveBase ?? undefined) : undefined
        }
 diff --git a/src/components/providers/EditProviderDialog.tsx b/src/components/providers/EditProviderDialog.tsx
-index eea0ac76..e6c5e777 100644
+index d5ac257..ac29b38 100644
 --- a/src/components/providers/EditProviderDialog.tsx
 +++ b/src/components/providers/EditProviderDialog.tsx
 @@ -27,6 +27,7 @@ import type {
  import { useLiveEditConflict } from "@/components/providers/LiveEditConflictDialog";
  import { toastEditorViewFailed } from "@/components/providers/forms/hooks/useDraftEditorProjection";
- import { usesEditorView } from "@/config/appConfig";
+ import { appHas } from "@/config/appSpecs";
 +import { getRemoteProviderEditorView } from "@/lib/api/remote";
  
  interface EditProviderDialogProps {
@@ -1501,8 +1491,8 @@ index eea0ac76..e6c5e777 100644
 +  remoteContainerId,
  }: EditProviderDialogProps) {
    const { t } = useTranslation();
-   const [isFormSubmitting, setIsFormSubmitting] = useState(false);
-@@ -149,6 +158,46 @@ export function EditProviderDialog({
+   const [authSettingsTarget, setAuthSettingsTarget] =
+@@ -208,6 +217,32 @@ export function EditProviderDialog({
          return;
        }
  
@@ -1511,7 +1501,7 @@ index eea0ac76..e6c5e777 100644
 +      // 有编辑器投影的应用（claude/codex/gemini/grokbuild）走远端投影，保存时非关键字段
 +      // 的改动随 editorSave 写回远端 live；其余应用继续按 SSOT 展示。
 +      if (isRemote) {
-+        if (usesEditorView(appId) && remoteHostId) {
++        if (appHas(appId, "editorView") && remoteHostId) {
 +          try {
 +            const view = await getRemoteProviderEditorView(
 +              remoteHostId,
@@ -1521,39 +1511,25 @@ index eea0ac76..e6c5e777 100644
 +              remoteContainerId,
 +              provider.id,
 +            );
-+            if (!cancelled) {
-+              setEditorView(view);
-+              setLiveSettings(view.settings);
-+            }
++            commitLiveState(true, view.settings, view);
 +          } catch (error) {
-+            if (!cancelled) {
-+              setEditorView(null);
-+              setLiveSettings(null);
-+              toastEditorViewFailed(t, error);
-+            }
-+          } finally {
-+            if (!cancelled) {
-+              setHasLoadedLive(true);
-+            }
++            commitLiveState(true, null, null);
++            toastEditorViewFailed(t, error);
 +          }
 +          return;
 +        }
-+        if (!cancelled) {
-+          setLiveSettings(null);
-+          setEditorView(null);
-+          setHasLoadedLive(true);
-+        }
++        commitLiveState(true, null, null);
 +        return;
 +      }
 +
        // 切换式应用：编辑任何供应商都显示切换投影（关键字段、独有字段来自这一行，其余
        // 来自 live），代理模式下也一样，关键字段显示的是这个供应商自己的值。
-       if (usesEditorView(appId)) {
-@@ -251,7 +300,16 @@ export function EditProviderDialog({
+       if (appHas(appId, "editorView")) {
+@@ -301,7 +336,17 @@ export function EditProviderDialog({
      return () => {
        cancelled = true;
      };
--  }, [open, provider?.id, appId, hasLoadedLive, isProxyTakeover]); // 只依赖 provider.id，不依赖整个 provider 对象
+-  }, [open, provider?.id, appId, formSessionToken]);
 +  }, [
 +    open,
 +    provider?.id,
@@ -1563,33 +1539,69 @@ index eea0ac76..e6c5e777 100644
 +    isRemote,
 +    remoteHostId,
 +    remoteContainerId,
++    formSessionToken,
 +  ]); // 只依赖 provider.id，不依赖整个 provider 对象
  
    const initialSettingsConfig = useMemo(
      () => liveSettings ?? asRecord(provider?.settingsConfig) ?? {},
-@@ -415,6 +473,8 @@ export function EditProviderDialog({
+@@ -469,6 +514,8 @@ export function EditProviderDialog({
            inactiveFields={editorView?.inactive}
            modeView={modeView}
-           onStackLayoutChange={setStackLayout}
+           onStackLayoutChange={handleStackLayoutChange}
 +          remoteTargetId={remoteHostId}
 +          remoteContainerId={remoteContainerId}
          />
        )}
        {conflictDialog}
+diff --git a/src/components/providers/EditProviderHost.tsx b/src/components/providers/EditProviderHost.tsx
+index a5e5cdc..4b00de3 100644
+--- a/src/components/providers/EditProviderHost.tsx
++++ b/src/components/providers/EditProviderHost.tsx
+@@ -27,6 +27,9 @@ interface EditProviderHostProps {
+   }) => Promise<void> | void;
+   isProxyTakeover: boolean;
+   currentProviderId: string;
++  isRemote?: boolean;
++  remoteHostId?: string;
++  remoteContainerId?: string;
+ }
+ 
+ /**
+@@ -39,6 +42,9 @@ export function EditProviderHost({
+   onSubmit,
+   isProxyTakeover,
+   currentProviderId,
++  isRemote,
++  remoteHostId,
++  remoteContainerId,
+ }: EditProviderHostProps) {
+   const request = useEditProviderRequest(store);
+   // 编辑页连同表单一百多个模块，启动后空闲时先拉好，第一次点「编辑」不用现等
+@@ -64,6 +70,9 @@ export function EditProviderHost({
+       isProxyTakeover={isProxyTakeover}
+       isCurrent={shown.provider.id === currentProviderId}
+       modeView={shown.modeView}
++      isRemote={isRemote}
++      remoteHostId={remoteHostId}
++      remoteContainerId={remoteContainerId}
+     />
+   );
+ }
 diff --git a/src/components/providers/ProviderCard.tsx b/src/components/providers/ProviderCard.tsx
-index fbfeb842..500a1ecb 100644
+index 45859be..01b892b 100644
 --- a/src/components/providers/ProviderCard.tsx
 +++ b/src/components/providers/ProviderCard.tsx
-@@ -49,6 +49,8 @@ interface ProviderCardProps {
+@@ -86,6 +86,9 @@ interface ProviderCardProps {
    presentation: CardPresentation;
-   /** 用来决定额度是否自动查询（共存式应用看 isInConfig） */
+   /** 用来决定官方订阅 / OAuth 额度是否自动查询 */
    isCurrent: boolean;
 +  /** 刚拖拽落位：短暂画一圈高亮 */
 +  highlighted?: boolean;
-   isInConfig?: boolean;
++  isInConfig?: boolean;
    onEdit: (provider: Provider) => void;
    onDelete: (provider: Provider) => void;
-@@ -59,6 +61,9 @@ interface ProviderCardProps {
+   onConfigureUsage?: (provider: Provider) => void;
+@@ -95,6 +98,9 @@ interface ProviderCardProps {
    onOpenTerminal?: (provider: Provider) => void;
    isTesting?: boolean;
    dragHandleProps?: DragHandleProps;
@@ -1598,8 +1610,8 @@ index fbfeb842..500a1ecb 100644
 +  remoteContainerId?: string;
  }
  
- /** 当前那张：模式色边框 + 淡底；共存式「已添加」是中性的。 */
-@@ -209,6 +214,9 @@ export function ProviderCard({
+ /** 当前那张：模式色边框 + 淡底；共存式应用的默认那家同直连色。 */
+@@ -225,6 +231,9 @@ export function ProviderCard({
    onOpenTerminal,
    isTesting,
    dragHandleProps,
@@ -1609,7 +1621,7 @@ index fbfeb842..500a1ecb 100644
  }: ProviderCardProps) {
    const { t } = useTranslation();
    const codexOfficialIdentity = resolveCodexOfficialIdentity(appId, provider);
-@@ -298,6 +306,9 @@ export function ProviderCard({
+@@ -417,6 +426,9 @@ export function ProviderCard({
    const { data: usage } = useUsageQuery(provider.id, appId, {
      enabled: scriptUsageActive,
      autoQueryInterval,
@@ -1619,37 +1631,39 @@ index fbfeb842..500a1ecb 100644
    });
  
    const isTokenPlan =
-@@ -335,6 +346,7 @@ export function ProviderCard({
+@@ -512,7 +524,8 @@ export function ProviderCard({
+         presentation.tone
            ? TONE_CLASS[presentation.tone]
            : "border-border bg-surface hover:border-border-strong hover:shadow-v7-sm",
-         dragHandleProps?.isDragging && "z-10 cursor-grabbing shadow-v7-md",
+-        dragHandleProps?.isDragging && "cursor-grabbing shadow-v7-md",
++        dragHandleProps?.isDragging && "z-10 cursor-grabbing shadow-v7-md",
 +        highlighted && "provider-drop-highlight",
        )}
      >
-       <div className="flex min-h-[58px] items-center gap-3 py-2.5 pe-3 ps-2">
-@@ -529,6 +541,8 @@ export function ProviderCard({
+       <div className="flex min-h-card items-center gap-3 py-card-y pe-3 ps-2">
+@@ -727,6 +740,8 @@ export function ProviderCard({
+                   providerId={provider.id}
+                   appId={appId}
                    usageEnabled={usageEnabled}
-                   isCurrent={isCurrent}
-                   isInConfig={isInConfig}
 +                  remoteTargetId={remoteTargetId}
 +                  remoteContainerId={remoteContainerId}
                    inline={true}
                  />
                )}
-@@ -591,6 +605,8 @@ export function ProviderCard({
+@@ -810,6 +825,8 @@ export function ProviderCard({
+             providerId={provider.id}
+             appId={appId}
              usageEnabled={usageEnabled}
-             isCurrent={isCurrent}
-             isInConfig={isInConfig}
 +            remoteTargetId={remoteTargetId}
 +            remoteContainerId={remoteContainerId}
              inline={false}
            />
          </div>
 diff --git a/src/components/providers/ProviderEmptyState.tsx b/src/components/providers/ProviderEmptyState.tsx
-index 4fdc4feb..dc7f30a1 100644
+index 194926a..713ac53 100644
 --- a/src/components/providers/ProviderEmptyState.tsx
 +++ b/src/components/providers/ProviderEmptyState.tsx
-@@ -7,6 +7,8 @@ interface ProviderEmptyStateProps {
+@@ -9,6 +9,8 @@ interface ProviderEmptyStateProps {
    appId: AppId;
    onCreate?: () => void;
    onImport?: () => void;
@@ -1658,42 +1672,53 @@ index 4fdc4feb..dc7f30a1 100644
  }
  
  /**
-@@ -17,6 +19,7 @@ export function ProviderEmptyState({
+@@ -19,6 +21,7 @@ export function ProviderEmptyState({
    appId,
    onCreate,
    onImport,
 +  importDisabled,
  }: ProviderEmptyStateProps) {
    const { t } = useTranslation();
-   // Pi / MiniMax Code 的"当前供应商"可以是原生应用自管的内置账号（不在可管理的
-@@ -44,7 +47,19 @@ export function ProviderEmptyState({
-       {(onImport || onCreate) && (
-         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-           {onImport && (
--            <Button variant="neutral" size="regular" onClick={onImport}>
-+            <Button
-+              variant="neutral"
-+              size="regular"
-+              onClick={onImport}
-+              disabled={importDisabled}
-+              title={
-+                importDisabled
-+                  ? t("provider.importDisabledRemote", {
-+                      defaultValue: "远端目标下暂不支持从 live 导入",
-+                    })
-+                  : undefined
-+              }
-+            >
-               <Download className="h-4 w-4" />
-               {appId === "claude-desktop"
-                 ? t("provider.importFromClaude")
+   // Pi / MiniMax Code / Oh My Pi 的"当前供应商"可以是原生应用自管的内置账号（不在可管理的
+@@ -45,8 +48,7 @@ export function ProviderEmptyState({
+         className="flex max-w-lg flex-col items-center rounded-panel px-6 py-4"
+       >
+         <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-subtle text-fg-2">
+-          <Server className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
+-        </div>
++          <Server className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />        </div>
+         <h2 className="text-section text-fg-1">
+           {emptyCopyNs
+             ? t(`${emptyCopyNs}.empty.title`)
+@@ -65,7 +67,19 @@ export function ProviderEmptyState({
+         {(onImport || onCreate) && (
+           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+             {onImport && (
+-              <Button variant="neutral" size="regular" onClick={onImport}>
++              <Button
++                variant="neutral"
++                size="regular"
++                onClick={onImport}
++                disabled={importDisabled}
++                title={
++                  importDisabled
++                    ? t("provider.importDisabledRemote", {
++                        defaultValue: "远端目标下暂不支持从 live 导入",
++                      })
++                    : undefined
++                }
++              >
+                 <Download className="h-4 w-4" />
+                 {appId === "claude-desktop"
+                   ? t("provider.importFromClaude")
 diff --git a/src/components/providers/ProviderList.tsx b/src/components/providers/ProviderList.tsx
-index 786736e5..19f519be 100644
+index 3459213..2b61199 100644
 --- a/src/components/providers/ProviderList.tsx
 +++ b/src/components/providers/ProviderList.tsx
-@@ -1,6 +1,14 @@
+@@ -1,6 +1,15 @@
++import { type Modifier } from "@dnd-kit/core";
  import { CSS } from "@dnd-kit/utilities";
--import { DndContext, closestCenter } from "@dnd-kit/core";
+-import { DndContext, closestCenter, type Modifier } from "@dnd-kit/core";
  import {
 +  DndContext,
 +  DragOverlay,
@@ -1707,18 +1732,18 @@ index 786736e5..19f519be 100644
    SortableContext,
    useSortable,
    verticalListSortingStrategy,
-@@ -13,6 +21,7 @@ import {
-   useState,
+@@ -14,6 +23,7 @@ import {
    type CSSProperties,
  } from "react";
+ import { createPortal } from "react-dom";
 +import { flushSync } from "react-dom";
  import { AnimatePresence, motion } from "framer-motion";
  import { Search, X } from "lucide-react";
  import { useTranslation } from "react-i18next";
-@@ -78,6 +87,11 @@ interface ProviderListProps {
-   /** 切换式应用必传：按模式 tab 算卡片 */
-   switchMode?: SwitchModeProps;
-   isLoading?: boolean;
+@@ -110,6 +120,11 @@ interface ProviderListProps {
+    * 与第一个分组标题同行
+    */
+   searchSlot?: HTMLElement | null;
 +  /** 远端目标（本补丁层）：非空时拖拽排序写远端 SSOT */
 +  remoteTargetId?: string;
 +  remoteContainerId?: string;
@@ -1727,10 +1752,10 @@ index 786736e5..19f519be 100644
  }
  
  export function ProviderList({
-@@ -98,27 +112,132 @@ export function ProviderList({
-   onSetAsDefault,
-   switchMode,
-   isLoading = false,
+@@ -133,12 +148,113 @@ export function ProviderList({
+   searchOpen,
+   onSearchOpenChange,
+   searchSlot,
 +  remoteTargetId,
 +  remoteContainerId,
 +  remoteLiveIds,
@@ -1841,32 +1866,43 @@ index 786736e5..19f519be 100644
 +    [handleDragEnd, sortedProviders],
    );
  
-   const { data: opencodeLiveIds, isPending: isOpencodeLiveIdsPending } =
-     useQuery({
-       queryKey: ["opencodeLiveProviderIds"],
-       queryFn: () => providersApi.getOpenCodeLiveProviderIds(),
--      enabled: appId === "opencode",
-+      // 远端目标：live ID 集来自 get_remote_providers 返回（remoteLiveIds prop），
-+      // 不跑本机查询（per-target 独立，本机查询会读到错误数据）。
-+      enabled: appId === "opencode" && !remoteTargetId,
-     });
-   const { data: openclawLiveIds, isPending: isOpenclawLiveIdsPending } =
--    useOpenClawLiveProviderIds(appId === "openclaw");
-+    useOpenClawLiveProviderIds(appId === "openclaw" && !remoteTargetId);
-   const { data: hermesLiveIds, isPending: isHermesLiveIdsPending } =
--    useHermesLiveProviderIds(appId === "hermes");
+   const {
+@@ -148,7 +264,7 @@ export function ProviderList({
+   } = useQuery({
+     queryKey: ["opencodeLiveProviderIds"],
+     queryFn: () => providersApi.getOpenCodeLiveProviderIds(),
+-    enabled: appId === "opencode",
++    enabled: appId === "opencode" && !remoteTargetId,
+   });
+   const { data: opencodeDefaultModel } = useQuery({
+     queryKey: ["opencodeDefaultModel"],
+@@ -159,20 +275,20 @@ export function ProviderList({
+     data: openclawLiveIds,
+     isPending: isOpenclawLiveIdsPending,
+     error: openclawLiveIdsError,
+-  } = useOpenClawLiveProviderIds(appId === "openclaw");
++  } = useOpenClawLiveProviderIds(appId === "openclaw" && !remoteTargetId);
+   const {
+     data: hermesLiveIds,
+     isPending: isHermesLiveIdsPending,
+     error: hermesLiveIdsError,
+-  } = useHermesLiveProviderIds(appId === "hermes");
++  } = useHermesLiveProviderIds(appId === "hermes" && !remoteTargetId);
+   const {
+     data: zcodeLiveIds,
+     isPending: isZcodeLiveIdsPending,
+     error: zcodeLiveIdsError,
+-  } = useZcodeLiveProviderIds(appId === "zcode");
 -  const { data: hermesModelConfig } = useHermesModelConfig(appId === "hermes");
-+    useHermesLiveProviderIds(appId === "hermes" && !remoteTargetId);
-+  const { data: hermesModelConfig } = useHermesModelConfig(
-+    appId === "hermes" && !remoteTargetId,
-+  );
++  } = useZcodeLiveProviderIds(appId === "zcode" && !remoteTargetId);
++  const { data: hermesModelConfig } = useHermesModelConfig(appId === "hermes" && !remoteTargetId);
    const { data: openclawDefaultModel } = useOpenClawDefaultModel(
 -    appId === "openclaw",
 +    appId === "openclaw" && !remoteTargetId,
    );
    const isOpenCode = appId === "opencode";
    const { data: currentOmoId } = useCurrentOmoProviderId(isOpenCode);
-@@ -142,15 +261,18 @@ export function ProviderList({
+@@ -222,6 +338,9 @@ export function ProviderList({
  
    const isInConfig = useCallback(
      (provider: Provider): boolean => {
@@ -1874,7 +1910,10 @@ index 786736e5..19f519be 100644
 +      // 不读本机 live 查询（那些在远端下被 enabled:false 关掉了）。
 +      const liveIds = remoteTargetId ? (remoteLiveIds ?? []) : undefined;
        switch (appId) {
-         case "mcode":
+         case "kimi":
+         case "qoder":
+@@ -232,13 +351,13 @@ export function ProviderList({
+         case "workbuddy":
            return provider.meta?.liveConfigManaged === true;
          case "opencode":
 -          return opencodeLiveIds?.includes(provider.id) ?? false;
@@ -1885,10 +1924,13 @@ index 786736e5..19f519be 100644
          case "hermes":
 -          return hermesLiveIds?.includes(provider.id) ?? false;
 +          return (liveIds ?? hermesLiveIds)?.includes(provider.id) ?? false;
+         case "zcode":
+-          return zcodeLiveIds?.includes(provider.id) ?? false;
++          return (liveIds ?? zcodeLiveIds)?.includes(provider.id) ?? false;
          case "pi":
+         case "omp":
            return isPiStateReady
-             ? (piCurrentState?.enabledProviderIds.includes(provider.id) ??
-@@ -162,6 +284,8 @@ export function ProviderList({
+@@ -251,6 +370,8 @@ export function ProviderList({
      },
      [
        appId,
@@ -1897,25 +1939,27 @@ index 786736e5..19f519be 100644
        opencodeLiveIds,
        openclawLiveIds,
        hermesLiveIds,
-@@ -254,14 +378,14 @@ export function ProviderList({
- 
+@@ -394,11 +515,14 @@ export function ProviderList({
+   // 关掉面板就不再过滤：搜索词留着，下次打开还在，但列表不会悄悄少几家
    const filteredProviders = useMemo(() => {
-     const keyword = searchTerm.trim().toLowerCase();
+     const keyword = searchKeyword;
 -    if (!keyword) return sortedProviders;
--    return sortedProviders.filter((provider) => {
+-    return searchIndex
+-      .filter((entry) => entry.text.includes(keyword))
+-      .map((entry) => entry.provider);
+-  }, [searchKeyword, searchIndex, sortedProviders]);
 +    if (!keyword) return orderedProviders;
-+    return orderedProviders.filter((provider) => {
-       const fields = [provider.name, provider.notes, provider.websiteUrl];
-       return fields.some((field) =>
-         field?.toString().toLowerCase().includes(keyword),
-       );
-     });
--  }, [searchTerm, sortedProviders]);
-+  }, [searchTerm, orderedProviders]);
++    const matched = new Set(
++      searchIndex
++        .filter((entry) => entry.text.includes(keyword))
++        .map((entry) => entry.provider.id),
++    );
++    return orderedProviders.filter((provider) => matched.has(provider.id));
++  }, [searchKeyword, searchIndex, orderedProviders]);
  
    const sections = useMemo<ProviderSection[]>(() => {
      if (switchMode) {
-@@ -387,6 +511,8 @@ export function ProviderList({
+@@ -638,6 +762,8 @@ export function ProviderList({
                ? undefined
                : () => importMutation.mutate()
            }
@@ -1924,7 +1968,7 @@ index 786736e5..19f519be 100644
          />
        </div>
      );
-@@ -402,27 +528,44 @@ export function ProviderList({
+@@ -655,31 +781,47 @@ export function ProviderList({
      return provider.id === currentProviderId;
    };
  
@@ -1945,7 +1989,11 @@ index 786736e5..19f519be 100644
 +      ? (item: Provider) => onConfigureUsage(item)
 +      : () => undefined,
 +    onOpenWebsite,
-+    onOpenTerminal,
++    // Copilot CLI 官方卡的「打开终端」已经是主按钮，「更多」菜单里不再重复
++    onOpenTerminal:
++      appId === "copilot" && isOfficialAccount(appId, provider)
++        ? undefined
++        : onOpenTerminal,
 +    onTest: handleTest,
 +    isTesting: isChecking(provider.id),
 +    remoteTargetId,
@@ -1954,12 +2002,11 @@ index 786736e5..19f519be 100644
 +
    const renderCard = (provider: Provider, presentation: CardPresentation) => (
      <SortableProviderCard
-       key={provider.id}
+       key={`${appId}:${provider.id}`}
 -      provider={provider}
 -      appId={appId}
 -      presentation={presentation}
 -      isCurrent={isCurrentFor(provider)}
--      isInConfig={isInConfig(provider)}
 -      onEdit={onEdit}
 -      onDelete={onDelete}
 -      onDuplicate={onDuplicate}
@@ -1967,7 +2014,12 @@ index 786736e5..19f519be 100644
 -        onConfigureUsage ? (item) => onConfigureUsage(item) : () => undefined
 -      }
 -      onOpenWebsite={onOpenWebsite}
--      onOpenTerminal={onOpenTerminal}
+-      // Copilot CLI 官方卡的「打开终端」已经是主按钮，「更多」菜单里不再重复
+-      onOpenTerminal={
+-        appId === "copilot" && isOfficialAccount(appId, provider)
+-          ? undefined
+-          : onOpenTerminal
+-      }
 -      onTest={handleTest}
 -      isTesting={isChecking(provider.id)}
 +      {...cardPropsFor(provider, presentation)}
@@ -1980,22 +2032,29 @@ index 786736e5..19f519be 100644
 +        .flatMap((section) => section.items)
 +        .find((item) => item.provider.id === activeDragId)
 +    : undefined;
-+
+   // 搜索框放在列表上方第一行的最右端，不盖住卡片、打开时卡片也不下移
+   const searchField = (
+     <AnimatePresence>
+@@ -759,7 +901,6 @@ export function ProviderList({
+     (filteredProviders.length > 0 || showDshAccountCard);
+   const showListHeader =
+     !hostedSearch && (Boolean(leadSection?.title) || isSearchOpen);
+-
    // 卡片列表铺满主区域，和页头同宽
    return (
      <div className="space-y-4">
-@@ -501,7 +644,9 @@ export function ProviderList({
-         <DndContext
+@@ -792,7 +933,9 @@ export function ProviderList({
            sensors={sensors}
+           modifiers={verticalDragModifiers}
            collisionDetection={closestCenter}
 -          onDragEnd={handleDragEnd}
 +          onDragStart={handleDragStart}
 +          onDragEnd={handleListDragEnd}
 +          onDragCancel={handleDragCancel}
          >
-           {sections.map((section) => (
+           {sections.map((section, index) => (
              <section key={section.key} className="space-y-2">
-@@ -535,6 +680,31 @@ export function ProviderList({
+@@ -822,6 +965,31 @@ export function ProviderList({
                )}
              </section>
            ))}
@@ -2027,16 +2086,17 @@ index 786736e5..19f519be 100644
          </DndContext>
        )}
      </div>
-@@ -546,6 +716,8 @@ interface SortableProviderCardProps {
+@@ -833,6 +1001,9 @@ interface SortableProviderCardProps {
    appId: AppId;
    presentation: CardPresentation;
    isCurrent: boolean;
 +  /** 刚拖拽落位：短暂高亮，告诉用户落点 */
 +  highlighted?: boolean;
-   isInConfig: boolean;
++  isInConfig: boolean;
    onEdit: (provider: Provider) => void;
    onDelete: (provider: Provider) => void;
-@@ -555,6 +727,8 @@ interface SortableProviderCardProps {
+   onDuplicate: (provider: Provider) => void;
+@@ -841,6 +1012,8 @@ interface SortableProviderCardProps {
    onOpenTerminal?: (provider: Provider) => void;
    onTest?: (provider: Provider) => void;
    isTesting: boolean;
@@ -2045,7 +2105,7 @@ index 786736e5..19f519be 100644
  }
  
  function SortableProviderCard(props: SortableProviderCardProps) {
-@@ -567,9 +741,18 @@ function SortableProviderCard(props: SortableProviderCardProps) {
+@@ -853,11 +1026,18 @@ function SortableProviderCard(props: SortableProviderCardProps) {
      isDragging,
    } = useSortable({ id: props.provider.id });
  
@@ -2057,8 +2117,10 @@ index 786736e5..19f519be 100644
 +  wasDraggingRef.current = isDragging;
 +
    const style: CSSProperties = {
--    transform: CSS.Transform.toString(transform),
+-    transform: CSS.Translate.toString(transform),
 -    transition,
+-    position: "relative",
+-    zIndex: isDragging ? 10 : undefined,
 +    transform: justDropped ? undefined : CSS.Transform.toString(transform),
 +    transition: justDropped ? undefined : transition,
 +    // 拖拽期间真正的卡画在 DragOverlay 里，列表这一格只留空位
@@ -2067,10 +2129,10 @@ index 786736e5..19f519be 100644
  
    return (
 diff --git a/src/components/providers/forms/ProviderForm.tsx b/src/components/providers/forms/ProviderForm.tsx
-index 524aa1fd..674d4a71 100644
+index 5ec0aa7..7f082f2 100644
 --- a/src/components/providers/forms/ProviderForm.tsx
 +++ b/src/components/providers/forms/ProviderForm.tsx
-@@ -89,6 +89,7 @@ import {
+@@ -122,6 +122,7 @@ import {
  } from "./ClaudeStackModelsField";
  import { setClaudeOneMMarker } from "./hooks/useModelState";
  import { useAppMode } from "@/lib/query/proxy";
@@ -2078,7 +2140,7 @@ index 524aa1fd..674d4a71 100644
  import { ClaudeDesktopProviderForm } from "./ClaudeDesktopProviderForm";
  import { GrokBuildProviderForm } from "./GrokBuildProviderForm";
  import { CodexFormFields } from "./CodexFormFields";
-@@ -316,6 +317,9 @@ export interface ProviderFormProps {
+@@ -376,6 +377,9 @@ export interface ProviderFormProps {
    modeView?: AppMode;
    /** 用不用聚合的简化表单：页头据此在应用名后标「聚合模式」。卸载时报 false */
    onStackLayoutChange?: (stackLayout: boolean) => void;
@@ -2087,8 +2149,8 @@ index 524aa1fd..674d4a71 100644
 +  remoteContainerId?: string;
  }
  
- export function ProviderForm(props: ProviderFormProps) {
-@@ -351,6 +355,8 @@ function ProviderFormFull({
+ /**
+@@ -431,6 +435,8 @@ function ProviderFormFull({
    onEditorBaseChange,
    modeView,
    onStackLayoutChange,
@@ -2097,7 +2159,7 @@ index 524aa1fd..674d4a71 100644
  }: ProviderFormProps) {
    if (appId === "claude-desktop") {
      throw new Error("ProviderFormFull should not receive claude-desktop");
-@@ -1019,6 +1025,15 @@ function ProviderFormFull({
+@@ -1276,6 +1282,15 @@ function ProviderFormFull({
      existingOpencodeKeys,
    } = useOmoModelSource({ isOmoCategory: isAnyOmoCategory, providerId });
  
@@ -2113,7 +2175,7 @@ index 524aa1fd..674d4a71 100644
    const {
      data: opencodeLiveProviderIds = [],
      isLoading: isOpencodeLiveProviderIdsLoading,
-@@ -1026,7 +1041,7 @@ function ProviderFormFull({
+@@ -1283,7 +1298,7 @@ function ProviderFormFull({
    } = useQuery({
      queryKey: ["opencodeLiveProviderIds"],
      queryFn: () => providersApi.getOpenCodeLiveProviderIds(),
@@ -2122,7 +2184,7 @@ index 524aa1fd..674d4a71 100644
    });
  
    const opencodeForm = useOpencodeFormState({
-@@ -1090,7 +1105,7 @@ function ProviderFormFull({
+@@ -1348,7 +1363,7 @@ function ProviderFormFull({
    const {
      data: openclawLiveProviderIds = [],
      isLoading: isOpenclawLiveProviderIdsLoading,
@@ -2131,7 +2193,7 @@ index 524aa1fd..674d4a71 100644
  
    const hermesForm = useHermesFormState({
      initialData,
-@@ -1102,13 +1117,24 @@ function ProviderFormFull({
+@@ -1360,7 +1375,18 @@ function ProviderFormFull({
    const {
      data: hermesLiveProviderIds = [],
      isLoading: isHermesLiveProviderIdsLoading,
@@ -2149,7 +2211,9 @@ index 524aa1fd..674d4a71 100644
 +    ? remoteLiveIds
 +    : hermesLiveProviderIds;
  
-   const additiveExistingProviderKeys = useMemo(() => {
+   // ZCode 表单状态：直接从本地 state 重建配置，不回读 settingsConfig，
+   // 避免兄弟 hook 的过期读取问题。
+@@ -1398,7 +1424,7 @@ function ProviderFormFull({
      if (appId === "opencode" && !isAnyOmoCategory) {
        return Array.from(
          new Set(
@@ -2158,7 +2222,7 @@ index 524aa1fd..674d4a71 100644
              (key) => key !== providerId,
            ),
          ),
-@@ -1120,7 +1146,7 @@ function ProviderFormFull({
+@@ -1410,7 +1436,7 @@ function ProviderFormFull({
          new Set(
            [
              ...openclawForm.existingOpenclawKeys,
@@ -2167,7 +2231,7 @@ index 524aa1fd..674d4a71 100644
            ].filter((key) => key !== providerId),
          ),
        );
-@@ -1129,7 +1155,7 @@ function ProviderFormFull({
+@@ -1419,7 +1445,7 @@ function ProviderFormFull({
      if (appId === "hermes") {
        return Array.from(
          new Set(
@@ -2176,7 +2240,7 @@ index 524aa1fd..674d4a71 100644
              (key) => key !== providerId,
            ),
          ),
-@@ -1139,18 +1165,21 @@ function ProviderFormFull({
+@@ -1441,13 +1467,13 @@ function ProviderFormFull({
      return [];
    }, [
      appId,
@@ -2191,7 +2255,9 @@ index 524aa1fd..674d4a71 100644
 -    openclawLiveProviderIds,
 -    opencodeLiveProviderIds,
      providerId,
-   ]);
+     existingZcodeKeys,
+     zcodeLiveProviderIds,
+@@ -1455,6 +1481,9 @@ function ProviderFormFull({
  
    const isProviderKeyLockStateLoading = useMemo(() => {
      if (!isEditMode) return false;
@@ -2201,10 +2267,10 @@ index 524aa1fd..674d4a71 100644
      if (appId === "opencode" && !isAnyOmoCategory) {
        return isOpencodeLiveProviderIdsLoading;
      }
-@@ -1168,27 +1197,29 @@ function ProviderFormFull({
-     isHermesLiveProviderIdsLoading,
+@@ -1476,18 +1505,20 @@ function ProviderFormFull({
      isOpenclawLiveProviderIdsLoading,
      isOpencodeLiveProviderIdsLoading,
+     isZcodeLiveProviderIdsLoading,
 +    remoteProvidersQuery.isLoading,
 +    remoteTargetId,
    ]);
@@ -2223,6 +2289,9 @@ index 524aa1fd..674d4a71 100644
 -      return hermesLiveProviderIds.includes(providerId);
 +      return effectiveHermesLiveIds.includes(providerId);
      }
+     if (appId === "zcode") {
+       // ZCode 卡片的 key 就是数据库行 id，保存时不会改名，编辑时一律锁定
+@@ -1496,11 +1527,11 @@ function ProviderFormFull({
      return false;
    }, [
      appId,
@@ -2238,21 +2307,21 @@ index 524aa1fd..674d4a71 100644
    ]);
  
 diff --git a/src/components/providers/mode/SwitchModePanel.tsx b/src/components/providers/mode/SwitchModePanel.tsx
-index af921d75..77b2ec55 100644
+index 2a196c3..6cad95c 100644
 --- a/src/components/providers/mode/SwitchModePanel.tsx
 +++ b/src/components/providers/mode/SwitchModePanel.tsx
-@@ -8,6 +8,7 @@ import type { ProxyAppId } from "@/config/appConfig";
- import { isStackAppId } from "@/config/appConfig";
+@@ -10,6 +10,7 @@ import type { Provider } from "@/types";
+ import type { AppMode, StartupAttachFailure } from "@/types/proxy";
  import { settingsApi } from "@/lib/api";
  import { providersApi } from "@/lib/api/providers";
 +import { updateRemoteProviderSortOrder } from "@/lib/api/remote";
  import { proxyApi } from "@/lib/api/proxy";
  import { useSettingsQuery } from "@/lib/query";
  import {
-@@ -68,6 +69,13 @@ interface SwitchModePanelProps extends ListCallbacks {
+@@ -88,6 +89,13 @@ interface SwitchModePanelProps extends ListCallbacks {
    onNeedsRouteHandled?: () => void;
    /** 正在看的那格变了：新增 / 编辑供应商按它选表单布局。需要是稳定的回调 */
-   onViewChange?: (app: ProxyAppId, view: AppMode) => void;
+   onViewChange?: (app: AppIdWith<"routeMode">, view: AppMode) => void;
 +  /** 远端目标（本补丁层）：非空时模式/队列走远端路由接管 API */
 +  remoteTargetId?: string;
 +  remoteContainerId?: string;
@@ -2262,8 +2331,8 @@ index af921d75..77b2ec55 100644
 +  remoteLiveIds?: string[];
  }
  
- /** Gemini CLI、Grok Build 没有聚合模式（Q6）：那一格隐藏，前两格位置不变。 */
-@@ -91,18 +99,38 @@ export function SwitchModePanel({
+ /** Gemini CLI、Grok Build、Claude Desktop 没有聚合模式（Q6）：那一格隐藏，前两格位置不变。 */
+@@ -112,18 +120,38 @@ export function SwitchModePanel({
    needsRouteRequest,
    onNeedsRouteHandled,
    onViewChange,
@@ -2308,34 +2377,30 @@ index af921d75..77b2ec55 100644
  
    // 离开页面再回来、或生效的模式变了，一律落在生效的那格（「查看中」不持久化）
    const [view, setView] = useState<AppMode>(active);
-@@ -124,7 +152,7 @@ export function SwitchModePanel({
-   const { data: stack } = useProxyStack(app, isStackAppId(app));
+@@ -149,7 +177,7 @@ export function SwitchModePanel({
+   const { data: stack } = useProxyStack(app, appHas(app, "stack"));
    const setStackMember = useSetProxyStackMember();
    const adoptCatalog = useAdoptCodexStackCatalog();
 -  const modeActions = useModeActions(app);
 +  const modeActions = useModeActions(app, remoteTargetId, remoteContainerId);
+   const desktopMessages = useDesktopConfigMessages(app === "claude-desktop");
  
    const [dialog, setDialog] = useState<ModeDialogState | null>(null);
-   const [routeSettingsOpen, setRouteSettingsOpen] = useState(false);
-@@ -188,14 +216,33 @@ export function SwitchModePanel({
-       )
-       .sort((a, b) => a - b);
+@@ -207,11 +235,32 @@ export function SwitchModePanel({
+     if (!updates) return;
+     const target = updates.findIndex((update) => update.id === provider.id);
      try {
--      await providersApi.updateSortOrder(
--        order.map((id, i) => ({ id, sortIndex: slots[i] })),
--        app,
--      );
+-      await providersApi.updateSortOrder(updates, app);
 -      await Promise.all([
 -        queryClient.invalidateQueries({ queryKey: ["failoverQueue", app] }),
 -        queryClient.invalidateQueries({ queryKey: ["providers", app] }),
 -      ]);
-+      const sortUpdates = order.map((id, i) => ({ id, sortIndex: slots[i] }));
 +      if (remoteTargetId) {
 +        // 远端目标：队列顺序 = 远端 SSOT 的排序，写远端。
 +        await updateRemoteProviderSortOrder(
 +          remoteTargetId,
 +          app,
-+          sortUpdates,
++          updates,
 +          remoteContainerId || undefined,
 +        );
 +        await Promise.all([
@@ -2350,7 +2415,7 @@ index af921d75..77b2ec55 100644
 +          }),
 +        ]);
 +      } else {
-+        await providersApi.updateSortOrder(sortUpdates, app);
++        await providersApi.updateSortOrder(updates, app);
 +        await Promise.all([
 +          queryClient.invalidateQueries({ queryKey: ["failoverQueue", app] }),
 +          queryClient.invalidateQueries({ queryKey: ["providers", app] }),
@@ -2359,7 +2424,7 @@ index af921d75..77b2ec55 100644
        toast.success(
          t("mode.queueMoved", { name: provider.name, position: target + 1 }),
        );
-@@ -226,9 +273,10 @@ export function SwitchModePanel({
+@@ -241,9 +290,10 @@ export function SwitchModePanel({
      view,
      directId,
      routeId,
@@ -2373,7 +2438,7 @@ index af921d75..77b2ec55 100644
      serviceRunning,
      routingReason: (provider: Provider) =>
        getRoutingReason(app, provider, t) ?? "",
-@@ -243,12 +291,17 @@ export function SwitchModePanel({
+@@ -258,12 +308,17 @@ export function SwitchModePanel({
        exitAndUse,
        routeTo: (provider: Provider) => void onSwitch(provider),
        queueAdd: (provider: Provider) =>
@@ -2394,7 +2459,7 @@ index af921d75..77b2ec55 100644
          setStackMember.mutate({
            appType: app,
            providerId: provider.id,
-@@ -256,6 +309,7 @@ export function SwitchModePanel({
+@@ -271,6 +326,7 @@ export function SwitchModePanel({
          });
        },
        stackRemove: (provider: Provider) => {
@@ -2402,33 +2467,33 @@ index af921d75..77b2ec55 100644
          setStackMember.mutate({
            appType: app,
            providerId: provider.id,
-@@ -271,6 +325,7 @@ export function SwitchModePanel({
+@@ -286,6 +342,7 @@ export function SwitchModePanel({
    };
  
-   // 状态行：只在看生效的那格时显示；路由只写目标，不写本机地址和端口
-+  // 远端目标：routeId 已 = 当前供应商，直接用（failoverOn 远端恒 false）。
+   // 页头始终显示实际生效的连接，不跟随正在浏览的模式页签。
++  // 远端目标：routeId 已 = 当前供应商（failoverOn 远端恒 false）。
    const routeTarget = failoverOn ? t("mode.status.byQueue") : nameOf(routeId);
    const otherMembers = (stack?.members ?? []).filter(
      (member) => member.providerId !== routeId,
-@@ -509,7 +564,7 @@ export function SwitchModePanel({
+@@ -608,7 +665,7 @@ export function SwitchModePanel({
+         view={view}
          onView={setView}
-         status={status}
          failover={
--          view === "route" && active === "route"
-+          !remoteTargetId && view === "route" && active === "route"
+-          hasFailover && view === "route" && active === "route"
++          hasFailover && !remoteTargetId && view === "route" && active === "route"
              ? {
                  enabled: failoverOn,
                  disabled: setFailover.isPending,
-@@ -518,7 +573,7 @@ export function SwitchModePanel({
+@@ -617,7 +674,7 @@ export function SwitchModePanel({
              : undefined
          }
          onOpenRouteSettings={
--          view === "route" && active === "route"
-+          !remoteTargetId && view === "route" && active === "route"
+-          hasFailover && view === "route" && active === "route"
++          hasFailover && !remoteTargetId && view === "route" && active === "route"
              ? () => setRouteSettingsOpen(true)
              : undefined
          }
-@@ -539,6 +594,9 @@ export function SwitchModePanel({
+@@ -644,6 +701,9 @@ export function SwitchModePanel({
            currentProviderId={currentProviderId}
            appId={app}
            isLoading={isLoading}
@@ -2437,12 +2502,12 @@ index af921d75..77b2ec55 100644
 +          remoteLiveIds={remoteLiveIds}
            onSwitch={(provider) => void onSwitch(provider)}
            switchMode={switchMode}
-         />
+           searchSlot={searchSlot}
 diff --git a/src/components/sessions/SessionDialogs.tsx b/src/components/sessions/SessionDialogs.tsx
-index 626bc720..d7063a51 100644
+index 6e04161..5d9c2b4 100644
 --- a/src/components/sessions/SessionDialogs.tsx
 +++ b/src/components/sessions/SessionDialogs.tsx
-@@ -169,12 +169,15 @@ export function SessionDeleteDialog({
+@@ -192,12 +192,15 @@ export function SessionDeleteDialog({
  interface SessionSourcesDialogProps {
    open: boolean;
    onClose: () => void;
@@ -2458,7 +2523,7 @@ index 626bc720..d7063a51 100644
  }: SessionSourcesDialogProps) {
    const { t } = useTranslation();
    return (
-@@ -192,10 +195,15 @@ export function SessionSourcesDialog({
+@@ -215,10 +218,15 @@ export function SessionSourcesDialog({
                })}
              </DialogTitle>
              <DialogDescription className="text-body text-fg-2">
@@ -2478,7 +2543,7 @@ index 626bc720..d7063a51 100644
              </DialogDescription>
            </div>
            <ul className="m-0 flex list-none flex-col gap-2 p-0">
-@@ -220,11 +228,14 @@ export function SessionSourcesDialog({
+@@ -243,11 +251,14 @@ export function SessionSourcesDialog({
                </li>
              ))}
            </ul>
@@ -2499,10 +2564,10 @@ index 626bc720..d7063a51 100644
              <Button
                variant="neutral"
 diff --git a/src/components/sessions/SessionManagerPage.tsx b/src/components/sessions/SessionManagerPage.tsx
-index 30e0cb97..f1dbd8a6 100644
+index 054de47..73d563b 100644
 --- a/src/components/sessions/SessionManagerPage.tsx
 +++ b/src/components/sessions/SessionManagerPage.tsx
-@@ -131,16 +131,24 @@ interface SessionManagerPageProps {
+@@ -156,17 +156,22 @@ interface SessionManagerPageProps {
    fromApp?: AppId;
    /** 打开设置里的「首选终端」 */
    onOpenTerminalSettings?: () => void;
@@ -2520,15 +2585,13 @@ index 30e0cb97..f1dbd8a6 100644
  }: SessionManagerPageProps) {
    const { t } = useTranslation();
    const queryClient = useQueryClient();
--  const { data, isLoading, refetch } = useSessionsQuery();
-+  const { data, isLoading, refetch } = useSessionsQuery(
-+    remoteTargetId,
-+    remoteContainerId,
-+  );
+   const { data, dataUpdatedAt, isSuccess, isLoading, refetch } =
+-    useSessionsQuery();
++    useSessionsQuery(remoteTargetId, remoteContainerId);
    const sessions = useMemo(() => data ?? [], [data]);
    const { data: settings } = useSettingsQuery();
- 
-@@ -189,7 +197,8 @@ export function SessionManagerPage({
+   const { updateSettings, autoSaveSettings } = useSettings({
+@@ -239,7 +244,8 @@ export function SessionManagerPage({
    const piSessionDiscovery = useQuery({
      queryKey: piKeys.sessionDiscovery,
      queryFn: () => piApi.getSessionDiscovery(),
@@ -2538,7 +2601,7 @@ index 30e0cb97..f1dbd8a6 100644
      staleTime: 30 * 1000,
    });
  
-@@ -291,6 +300,9 @@ export function SessionManagerPage({
+@@ -424,6 +430,9 @@ export function SessionManagerPage({
    const transcript = useSessionTranscript(
      readerSession?.providerId,
      readerSession?.sourcePath,
@@ -2548,7 +2611,7 @@ index 30e0cb97..f1dbd8a6 100644
    );
  
    const deleteSessionMutation = useDeleteSessionMutation();
-@@ -335,6 +347,17 @@ export function SessionManagerPage({
+@@ -468,6 +477,17 @@ export function SessionManagerPage({
    const handleLaunch = async (session: SessionMeta) => {
      const command = session.resumeCommand;
      if (!command) return;
@@ -2566,7 +2629,7 @@ index 30e0cb97..f1dbd8a6 100644
      if (!terminalName) {
        handleCopy(
          command,
-@@ -473,6 +496,8 @@ export function SessionManagerPage({
+@@ -608,6 +628,8 @@ export function SessionManagerPage({
            providerId: target.providerId,
            sessionId: target.sessionId,
            sourcePath: target.sourcePath!,
@@ -2575,7 +2638,7 @@ index 30e0cb97..f1dbd8a6 100644
          });
        } catch {
          // 失败的 toast 由 mutation 统一给
-@@ -498,6 +523,8 @@ export function SessionManagerPage({
+@@ -633,6 +655,8 @@ export function SessionManagerPage({
            providerId: session.providerId,
            sessionId: session.sessionId,
            sourcePath: session.sourcePath!,
@@ -2584,7 +2647,7 @@ index 30e0cb97..f1dbd8a6 100644
          })),
        );
  
-@@ -513,7 +540,10 @@ export function SessionManagerPage({
+@@ -648,7 +672,10 @@ export function SessionManagerPage({
  
        if (deletedKeys.length > 0) {
          const deletedKeySet = new Set(deletedKeys);
@@ -2596,16 +2659,16 @@ index 30e0cb97..f1dbd8a6 100644
            (current ?? []).filter(
              (session) => !deletedKeySet.has(getSessionKey(session)),
            ),
-@@ -1023,6 +1053,8 @@ export function SessionManagerPage({
+@@ -1253,6 +1280,8 @@ export function SessionManagerPage({
              session={readerSession}
              appName={appName(readerSession.providerId)}
              transcript={transcript}
 +            remoteTargetId={remoteTargetId}
 +            remoteContainerId={remoteContainerId}
              listQuery={trimmedQuery}
+             initialFind={readerInitialFind}
              launchTerminal={terminalName}
-             hasPrev={readerIndex > 0}
-@@ -1385,6 +1417,7 @@ export function SessionManagerPage({
+@@ -1713,6 +1742,7 @@ export function SessionManagerPage({
        <SessionSourcesDialog
          open={whereOpen}
          onClose={() => setWhereOpen(false)}
@@ -2614,7 +2677,7 @@ index 30e0cb97..f1dbd8a6 100644
      </div>
    );
 diff --git a/src/components/sessions/reader/PathChip.tsx b/src/components/sessions/reader/PathChip.tsx
-index 4644bb29..d2bdb6e5 100644
+index a5bc493..93255d0 100644
 --- a/src/components/sessions/reader/PathChip.tsx
 +++ b/src/components/sessions/reader/PathChip.tsx
 @@ -1,5 +1,5 @@
@@ -2632,7 +2695,7 @@ index 4644bb29..d2bdb6e5 100644
  
  const MAX_DISPLAY_LENGTH = 48;
  
-@@ -82,6 +83,8 @@ export const PathChip = memo(function PathChip({
+@@ -74,6 +75,8 @@ export const PathChip = memo(function PathChip({
    className,
  }: PathChipProps) {
    const { t } = useTranslation();
@@ -2641,10 +2704,10 @@ index 4644bb29..d2bdb6e5 100644
    const localPath = fileUrlToPath(path);
    const display = shortenPath(localPath, projectDir);
  
-@@ -104,6 +107,22 @@ export const PathChip = memo(function PathChip({
-       onReveal(localPath);
-       return;
-     }
+@@ -93,6 +96,22 @@ export const PathChip = memo(function PathChip({
+ 
+   // 「在 Finder 中显示」
+   const handleReveal = useCallback(async () => {
 +    // 远端会话的路径在目标机上，本机 Finder 打不开：改为复制远端路径，
 +    // 避免调用本机 reveal 去打开一个同名的本机路径（指错机器）。
 +    if (isRemote) {
@@ -2662,14 +2725,14 @@ index 4644bb29..d2bdb6e5 100644
 +      return;
 +    }
      try {
-       await revealSessionPath(localPath);
+       await invoke("reveal_session_path", { path: localPath });
      } catch (error) {
-@@ -113,14 +132,18 @@ export const PathChip = memo(function PathChip({
+@@ -102,14 +121,18 @@ export const PathChip = memo(function PathChip({
            : t("common.error", { defaultValue: "操作失败" }),
        );
      }
--  }, [localPath, onReveal, t]);
-+  }, [isRemote, localPath, onReveal, t]);
+-  }, [localPath, t]);
++  }, [isRemote, localPath, t]);
  
    const copyLabel = t("sessionManager.reader.path.copy", {
      defaultValue: "复制路径",
@@ -2687,7 +2750,7 @@ index 4644bb29..d2bdb6e5 100644
  
    return (
      <span
-@@ -150,7 +173,11 @@ export const PathChip = memo(function PathChip({
+@@ -139,7 +162,11 @@ export const PathChip = memo(function PathChip({
            onClick={() => void handleReveal()}
            className="inline-flex h-full shrink-0 items-center rounded-e-control border-s border-border px-1 py-0.5 text-fg-3 transition-colors hover:bg-selected hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
          >
@@ -2701,7 +2764,7 @@ index 4644bb29..d2bdb6e5 100644
        </HoverTip>
      </span>
 diff --git a/src/components/sessions/reader/SessionImage.tsx b/src/components/sessions/reader/SessionImage.tsx
-index 4c1d1157..d9a0ad42 100644
+index 4c1d115..d9a0ad4 100644
 --- a/src/components/sessions/reader/SessionImage.tsx
 +++ b/src/components/sessions/reader/SessionImage.tsx
 @@ -56,11 +56,14 @@ export const SessionImage = memo(function SessionImage({
@@ -2721,10 +2784,10 @@ index 4c1d1157..d9a0ad42 100644
  
    const sizeClass =
 diff --git a/src/components/sessions/reader/SessionReader.tsx b/src/components/sessions/reader/SessionReader.tsx
-index 2d369d45..cfebe141 100644
+index 3ba3cb0..3dedb09 100644
 --- a/src/components/sessions/reader/SessionReader.tsx
 +++ b/src/components/sessions/reader/SessionReader.tsx
-@@ -131,6 +131,9 @@ export interface SessionReaderProps {
+@@ -139,6 +139,9 @@ export interface SessionReaderProps {
    session: SessionMeta;
    appName: string;
    transcript: SessionTranscriptResult;
@@ -2733,17 +2796,17 @@ index 2d369d45..cfebe141 100644
 +  remoteContainerId?: string;
    /** 列表的搜索词：阅读页里照样高亮 */
    listQuery: string;
-   /** 一键恢复用的终端名；不是 macOS 时为 null（只能复制命令） */
-@@ -155,6 +158,8 @@ export function SessionReader({
+   /**
+@@ -168,6 +171,8 @@ export function SessionReader({
    session,
    appName,
    transcript,
 +  remoteTargetId,
 +  remoteContainerId,
    listQuery,
+   initialFind,
    launchTerminal,
-   hasPrev,
-@@ -463,6 +468,8 @@ export function SessionReader({
+@@ -505,6 +510,8 @@ export function SessionReader({
        providerId: session.providerId,
        sourcePath: session.sourcePath ?? undefined,
        projectDir: session.projectDir ?? undefined,
@@ -2752,7 +2815,7 @@ index 2d369d45..cfebe141 100644
        style,
        appName,
        searchQuery: highlightQuery || undefined,
-@@ -472,6 +479,8 @@ export function SessionReader({
+@@ -514,6 +521,8 @@ export function SessionReader({
        appName,
        highlightQuery,
        onCopy,
@@ -2762,10 +2825,10 @@ index 2d369d45..cfebe141 100644
        session.providerId,
        session.sourcePath,
 diff --git a/src/components/sessions/reader/SessionReaderHeader.tsx b/src/components/sessions/reader/SessionReaderHeader.tsx
-index a597bf88..cf9daa01 100644
+index 800c80e..2a46865 100644
 --- a/src/components/sessions/reader/SessionReaderHeader.tsx
 +++ b/src/components/sessions/reader/SessionReaderHeader.tsx
-@@ -53,6 +53,7 @@ import {
+@@ -54,6 +54,7 @@ import {
    isSessionAppId,
  } from "../utils";
  import { useReaderT } from "./i18n";
@@ -2773,9 +2836,9 @@ index a597bf88..cf9daa01 100644
  import { PathChip } from "./PathChip";
  import { formatDuration } from "./toolSummary";
  import type { ReaderFilter } from "./turns";
-@@ -505,10 +506,14 @@ const Sep = () => (
- function SessionUsageSummary({ session }: { session: SessionMeta }) {
+@@ -506,10 +507,14 @@ function SessionUsageSummary({ session }: { session: SessionMeta }) {
    const { i18n } = useTranslation();
+   const { money } = useMoneyFormat();
    const rt = useReaderT();
 +  const { remoteTargetId } = useReaderContext();
 +  // 远端会话的请求日志在目标机上，本机用量库里没有；显示空汇总会误导成「0 消耗」。
@@ -2789,7 +2852,7 @@ index a597bf88..cf9daa01 100644
  
    const locale = getLocaleFromLanguage(getResolvedLang(i18n));
 diff --git a/src/components/sessions/reader/SessionStepDetails.tsx b/src/components/sessions/reader/SessionStepDetails.tsx
-index 4f6c5efd..8c33a553 100644
+index ecde537..ac1ba1e 100644
 --- a/src/components/sessions/reader/SessionStepDetails.tsx
 +++ b/src/components/sessions/reader/SessionStepDetails.tsx
 @@ -82,11 +82,20 @@ export const BlockText = memo(function BlockText({
@@ -2830,7 +2893,7 @@ index 4f6c5efd..8c33a553 100644
      return (
        <div className="h-16 rounded-[8px] border border-border bg-subtle motion-safe:animate-pulse" />
 diff --git a/src/components/sessions/reader/context.ts b/src/components/sessions/reader/context.ts
-index 1acda7d2..03604fcf 100644
+index 1acda7d..03604fc 100644
 --- a/src/components/sessions/reader/context.ts
 +++ b/src/components/sessions/reader/context.ts
 @@ -10,6 +10,9 @@ export interface ReaderContextValue {
@@ -2844,10 +2907,10 @@ index 1acda7d2..03604fcf 100644
    /** 助手名（Claude Code / Codex …） */
    appName: string;
 diff --git a/src/components/settings/SettingsPage.tsx b/src/components/settings/SettingsPage.tsx
-index 489f3f4b..3363508f 100644
+index 8eadc4a..c5be206 100644
 --- a/src/components/settings/SettingsPage.tsx
 +++ b/src/components/settings/SettingsPage.tsx
-@@ -69,6 +69,17 @@ interface SettingsPageProps {
+@@ -75,6 +75,17 @@ interface SettingsPageProps {
    onOpenApps: () => void;
    /** 本地路由 →「正在使用路由的应用」的「前往」 */
    onOpenApp: (app: AppId) => void;
@@ -2865,7 +2928,7 @@ index 489f3f4b..3363508f 100644
  }
  
  /**
-@@ -80,6 +91,13 @@ export function SettingsPage({
+@@ -87,6 +98,13 @@ export function SettingsPage({
    onImportSuccess,
    onOpenApps,
    onOpenApp,
@@ -2879,7 +2942,7 @@ index 489f3f4b..3363508f 100644
  }: SettingsPageProps) {
    const { t } = useTranslation();
    const {
-@@ -229,6 +247,10 @@ export function SettingsPage({
+@@ -378,6 +396,10 @@ export function SettingsPage({
              settings={settings}
              onAutoSave={handleAutoSave}
              onOpenApps={onOpenApps}
@@ -2890,7 +2953,7 @@ index 489f3f4b..3363508f 100644
            />
          );
        case "appConfig":
-@@ -246,7 +268,14 @@ export function SettingsPage({
+@@ -395,7 +417,14 @@ export function SettingsPage({
            />
          );
        case "routing":
@@ -2905,14 +2968,14 @@ index 489f3f4b..3363508f 100644
 +        );
        case "network":
          return (
-           <SettingsBlock
+           <>
 diff --git a/src/components/settings/sections/GeneralSection.tsx b/src/components/settings/sections/GeneralSection.tsx
-index f2fe275c..220f095e 100644
+index a2a3053..02d3c8f 100644
 --- a/src/components/settings/sections/GeneralSection.tsx
 +++ b/src/components/settings/sections/GeneralSection.tsx
-@@ -13,6 +13,8 @@ import {
- import { Button } from "@/components/ui/button";
- import { isLinux } from "@/lib/platform";
+@@ -22,6 +22,8 @@ import {
+   type ZoomLevel,
+ } from "@/lib/interfacePrefs";
  import { TerminalSelect } from "@/components/settings/TerminalSettings";
 +import { FloatingWindowSettings } from "@/components/settings/FloatingWindowSettings";
 +import { RemoteProviderSettings } from "@/components/settings/RemoteProviderSettings";
@@ -2941,7 +3004,7 @@ index f2fe275c..220f095e 100644
  }: GeneralSectionProps) {
    const { t } = useTranslation();
    const { theme, setTheme } = useTheme();
-@@ -128,6 +139,23 @@ export function GeneralSection({
+@@ -213,6 +224,23 @@ export function GeneralSection({
          </SettingsCard>
        </SettingsBlock>
  
@@ -2966,7 +3029,7 @@ index f2fe275c..220f095e 100644
          <SettingsCard>
            <SettingsSwitchRow
 diff --git a/src/components/settings/sections/RoutingSection.tsx b/src/components/settings/sections/RoutingSection.tsx
-index 0033f86a..93400339 100644
+index 8b3e274..15b8deb 100644
 --- a/src/components/settings/sections/RoutingSection.tsx
 +++ b/src/components/settings/sections/RoutingSection.tsx
 @@ -1,7 +1,7 @@
@@ -2978,13 +3041,15 @@ index 0033f86a..93400339 100644
  import { toast } from "@/lib/toast";
  import { ChevronRight, Loader2 } from "lucide-react";
  import type { AppId } from "@/lib/api";
-@@ -31,11 +31,18 @@ import {
+@@ -31,6 +31,7 @@ import {
    SettingsSwitchRow,
  } from "@/components/settings/SettingsLayout";
  import type { AppMode } from "@/types/proxy";
 +import type { RemoteHost } from "@/types/remote";
  import { cn } from "@/lib/utils";
- 
+ import {
+   APP_IDS_WITH,
+@@ -41,6 +42,12 @@ import {
  interface RoutingSectionProps {
    /** 「前往」打开这个应用的供应商页 */
    onOpenApp: (app: AppId) => void;
@@ -2997,7 +3062,7 @@ index 0033f86a..93400339 100644
  }
  
  const isValidListenAddress = (address: string): boolean => {
-@@ -65,8 +72,14 @@ function formatUptime(seconds: number, t: TFunction) {
+@@ -90,8 +97,14 @@ function formatUptime(seconds: number, t: TFunction) {
   * 设置 → 本地路由（v7）：服务（状态、统计、启停、监听地址、请求日志）→ 正在使用路由的应用
   * → 全部回到直连 → 故障转移参数 → 整流与优化。进出路由在各应用页的模式 tab 里。
   */
@@ -3013,11 +3078,11 @@ index 0033f86a..93400339 100644
    const { data: status } = useProxyStatusQuery();
    const running = status?.running ?? false;
    const { startProxyServer, stopProxyServer, stopWithRestore, isPending } =
-@@ -105,15 +118,82 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
-     ? providerNeedsRouting("claude-desktop", desktopCurrent)
-     : false;
+@@ -136,15 +149,82 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
+     agy: useProvidersQuery("agy").data,
+   };
  
--  const usingApps = PROXY_APP_IDS.flatMap((app, index) => {
+-  const usingApps = ROUTE_MODE_APP_IDS.flatMap((app, index) => {
 +  // 「正在使用路由的应用」条目。
 +  // - 本机：模式 tab 非直连（claude/codex/gemini/grokbuild）
 +  // - 远端宿主机：routeProxyApps[app] === true
@@ -3032,7 +3097,7 @@ index 0033f86a..93400339 100644
 +    targetId?: string;
 +    containerId?: string;
 +  };
-+  const localApps: UsingEntry[] = PROXY_APP_IDS.flatMap((app, index) => {
++  const localApps: UsingEntry[] = ROUTE_MODE_APP_IDS.flatMap((app, index) => {
      const view = modeQueries[index]?.data;
      if (!view || view.mode === "direct") return [];
      const routeName =
@@ -3057,7 +3122,7 @@ index 0033f86a..93400339 100644
 +    const hostTargetId = host.id;
 +    const entries: UsingEntry[] = [];
 +    // 宿主机×app
-+    for (const app of PROXY_APP_IDS as readonly string[]) {
++    for (const app of ROUTE_MODE_APP_IDS as readonly string[]) {
 +      if (host.routeProxyApps?.[app] === true) {
 +        entries.push({
 +          key: `remote-${host.id}-host-${app}`,
@@ -3075,7 +3140,7 @@ index 0033f86a..93400339 100644
 +    for (const [containerName, apps] of Object.entries(
 +      host.routeProxyContainerApps ?? {},
 +    )) {
-+      for (const app of PROXY_APP_IDS as readonly string[]) {
++      for (const app of ROUTE_MODE_APP_IDS as readonly string[]) {
 +        if (apps[app] === true) {
 +          entries.push({
 +            key: `remote-${host.id}-cont-${containerName}-${app}`,
@@ -3095,10 +3160,10 @@ index 0033f86a..93400339 100644
 +    return entries;
    });
 +  const usingApps: UsingEntry[] = [...localApps, ...remoteApps];
-   const usingCount = usingApps.length + (desktopMapping ? 1 : 0);
+   const usingCount = usingApps.length;
  
    const saveListen = async () => {
-@@ -312,18 +392,23 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
+@@ -397,18 +477,23 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
            </div>
          ) : (
            <SettingsCard>
@@ -3131,8 +3196,8 @@ index 0033f86a..93400339 100644
 -                onOpen={() => onOpenApp(app)}
                />
              ))}
-             {desktopMapping && desktopCurrent && (
-@@ -393,7 +478,27 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
+           </SettingsCard>
+@@ -467,7 +552,27 @@ export function RoutingSection({ onOpenApp }: RoutingSectionProps) {
          confirmText={t("routingSettings.exitAllConfirm")}
          onConfirm={() => {
            setConfirmExitAll(false);
@@ -3162,7 +3227,7 @@ index 0033f86a..93400339 100644
          onCancel={() => setConfirmExitAll(false)}
        />
 diff --git a/src/components/shell/Sidebar.tsx b/src/components/shell/Sidebar.tsx
-index 1e77fd51..7d306297 100644
+index 7785a55..252de07 100644
 --- a/src/components/shell/Sidebar.tsx
 +++ b/src/components/shell/Sidebar.tsx
 @@ -1,4 +1,4 @@
@@ -3171,7 +3236,7 @@ index 1e77fd51..7d306297 100644
  import { useTranslation } from "react-i18next";
  import { useQuery } from "@tanstack/react-query";
  import { getVersion } from "@tauri-apps/api/app";
-@@ -20,12 +20,14 @@ import {
+@@ -21,12 +21,14 @@ import {
    Server,
    Settings,
    SlidersHorizontal,
@@ -3179,14 +3244,14 @@ index 1e77fd51..7d306297 100644
  } from "lucide-react";
  import type { AppId } from "@/lib/api";
  import type { VisibleApps } from "@/types";
- import { APP_IDS } from "@/config/appConfig";
+ import { orderAppIds } from "@/config/appConfig";
  import type { GlobalPage, SettingsSection, View } from "@/lib/navigation";
  import { isAppPage } from "@/lib/navigation";
 +import { RemoteTargetContext } from "@/components/remote/RemoteTargetContext";
  import { SkillsIcon } from "@/components/BrandIcons";
  import { useUpdate } from "@/contexts/UpdateContext";
- import { sidebarWidth, useSidebarCollapsed } from "@/hooks/useSidebarCollapsed";
-@@ -52,6 +54,8 @@ interface SidebarProps {
+ import { useSidebarCollapsed } from "@/hooks/useSidebarCollapsed";
+@@ -64,6 +66,8 @@ interface SidebarProps {
    onExitSettings: () => void;
    /** 打开了「启动时检查应用更新」并且查到了新版本 */
    appsUpdateAvailable?: boolean;
@@ -3195,10 +3260,10 @@ index 1e77fd51..7d306297 100644
  }
  
  type DirectoryProps = SidebarProps & { collapsed: boolean };
-@@ -66,9 +70,14 @@ export function Sidebar(props: SidebarProps) {
+@@ -78,9 +82,14 @@ export function Sidebar(props: SidebarProps) {
    const { t } = useTranslation();
    const navRef = useRef<HTMLElement>(null);
-   const { collapsed, toggle } = useSidebarCollapsed(navRef);
+   const { collapsed, toggle, width } = useSidebarCollapsed(navRef);
 -  const { view } = props;
 +  const { view, onCollapsedChange } = props;
    const inSettings = view === "settings";
@@ -3211,7 +3276,7 @@ index 1e77fd51..7d306297 100644
    return (
      <nav
        ref={navRef}
-@@ -85,6 +94,12 @@ export function Sidebar(props: SidebarProps) {
+@@ -97,6 +106,12 @@ export function Sidebar(props: SidebarProps) {
          {t("nav.skipToContent")}
        </a>
        <SidebarTopBar collapsed={collapsed} onToggle={toggle} />
@@ -3224,7 +3289,7 @@ index 1e77fd51..7d306297 100644
        {inSettings ? (
          <SettingsDirectory {...props} collapsed={collapsed} />
        ) : (
-@@ -94,6 +109,49 @@ export function Sidebar(props: SidebarProps) {
+@@ -106,6 +121,49 @@ export function Sidebar(props: SidebarProps) {
    );
  }
  
@@ -3274,8 +3339,8 @@ index 1e77fd51..7d306297 100644
  function SidebarTopBar({
    collapsed,
    onToggle,
-@@ -224,6 +282,13 @@ function MainDirectory({
-     trailing?: string;
+@@ -275,6 +333,13 @@ function MainDirectory({
+     trailingLabel?: string;
      alert?: string;
    }[] = [
 +    // 远程主机管理（本补丁层新增；官方没有远端概念），放全局组第一项：
@@ -3286,13 +3351,13 @@ index 1e77fd51..7d306297 100644
 +    // Globe 已被「设置 → 网络」占用，两处撞图标。
 +    { page: "remote", label: t("nav.remote"), icon: Terminal },
      { page: "mcp", label: "MCP", icon: Server },
-     { page: "skills", label: "Skills", icon: SkillsIcon },
-     { page: "prompts", label: t("nav.prompts"), icon: BookOpen },
+     { page: "skills", label: t("nav.skills"), icon: SkillsIcon },
+     { page: "plugins", label: t("nav.plugins"), icon: Puzzle },
 diff --git a/src/components/skills/SkillImportDialog.tsx b/src/components/skills/SkillImportDialog.tsx
-index 8b1e23d2..c7c77bd0 100644
+index 3250eab..04255a6 100644
 --- a/src/components/skills/SkillImportDialog.tsx
 +++ b/src/components/skills/SkillImportDialog.tsx
-@@ -20,18 +20,21 @@ interface SkillImportDialogProps {
+@@ -23,18 +23,21 @@ interface SkillImportDialogProps {
    isImporting: boolean;
    onImport: (imports: ImportSkillSelection[]) => void;
    onClose: () => void;
@@ -3301,7 +3366,7 @@ index 8b1e23d2..c7c77bd0 100644
  }
  
  const isAppId = (value: string): value is AppId =>
-   (SKILLS_APP_IDS as string[]).includes(value);
+   (APP_IDS_WITH.skills as string[]).includes(value);
  
 -/** 「导入本机已有…」（宽 560）：选目录 + 选导入后在哪些应用启用。 */
 +/** 「导入已有…」（宽 560）：选目录 + 选导入后在哪些应用启用。 */
@@ -3328,12 +3393,12 @@ index 8b1e23d2..c7c77bd0 100644
            </HelpTip>
          </div>
 diff --git a/src/components/skills/SkillsPage.tsx b/src/components/skills/SkillsPage.tsx
-index 8d3d91d6..f0e0479d 100644
+index 1523c57..73dcd54 100644
 --- a/src/components/skills/SkillsPage.tsx
 +++ b/src/components/skills/SkillsPage.tsx
-@@ -122,6 +122,9 @@ interface SkillsPageProps {
-     failures: Array<{ id: string; app: AppId; error: unknown }>,
-   ) => void;
+@@ -147,6 +147,9 @@ interface SkillsPageProps {
+   /** 把 skills.sh 的刷新状态同步给外层页头统一的刷新按钮 */
+   onSkillsShRefreshChange?: (handle: SkillsShRefreshHandle) => void;
    initialQuery?: string;
 +  /** 远端目标（本补丁层）：非空时「已安装」判断与安装都指向该目标 */
 +  remoteTargetId?: string;
@@ -3341,18 +3406,18 @@ index 8d3d91d6..f0e0479d 100644
  }
  
  interface DiscoverRow {
-@@ -164,6 +167,8 @@ export function SkillsPage({
-   onOpenRepoManager,
+@@ -215,6 +218,8 @@ export function SkillsPage({
    onEnableFailures,
+   onSkillsShRefreshChange,
    initialQuery = "",
 +  remoteTargetId,
 +  remoteContainerId,
  }: SkillsPageProps) {
    const { t, i18n } = useTranslation();
-   const [source, setSource] = useState<SkillsPageSource>("repos");
-@@ -188,7 +193,10 @@ export function SkillsPage({
-     refetch: refetchDiscoverable,
+   const [query, setQuery] = useState(initialQuery);
+@@ -238,7 +243,10 @@ export function SkillsPage({
    } = useDiscoverableSkills();
+   const refreshDiscoverable = useRefreshDiscoverableSkills();
    const { data: repoFailures = [] } = useDiscoverableSkillsFailures();
 -  const { data: installedSkills = [] } = useInstalledSkills();
 +  const { data: installedSkills = [] } = useInstalledSkills(
@@ -3362,20 +3427,25 @@ index 8d3d91d6..f0e0479d 100644
    const {
      data: repos = [],
      isLoading: loadingRepos,
-@@ -202,7 +210,7 @@ export function SkillsPage({
-     isError: skillsShError,
+@@ -253,7 +261,7 @@ export function SkillsPage({
+     dataUpdatedAt: skillsShUpdatedAt,
      refetch: refetchSkillsSh,
    } = useSearchSkillsSh(skillsShQuery, SKILLSSH_PAGE_SIZE, skillsShOffset);
 -  const installMutation = useInstallSkill();
 +  const installMutation = useInstallSkill(remoteTargetId, remoteContainerId);
    const { setRepoEnabled } = useSkillRepoActions();
  
-   useEffect(() => {
+   // 按 offset 存每一页：同一页后台重拉（窗口聚焦/重连）时原地替换，不重复追加；
 diff --git a/src/components/skills/SkillsStorageSheet.tsx b/src/components/skills/SkillsStorageSheet.tsx
-index f4803188..f74316d1 100644
+index 3326f57..71ce2fa 100644
 --- a/src/components/skills/SkillsStorageSheet.tsx
 +++ b/src/components/skills/SkillsStorageSheet.tsx
-@@ -25,6 +25,9 @@ import { extractErrorMessage } from "@/utils/errorUtils";
+@@ -16,10 +16,14 @@ import { skillsApi } from "@/lib/api/skills";
+ import type { SkillStorageLocation, SkillSyncMethod } from "@/types";
+ import { extractErrorMessage } from "@/utils/errorUtils";
+ import { useSkillsResync } from "./useSkillsResync";
++import { useResyncSkillsToApps } from "@/hooks/useSkills";
+ 
  interface SkillsStorageSheetProps {
    open: boolean;
    onOpenChange: (open: boolean) => void;
@@ -3384,8 +3454,8 @@ index f4803188..f74316d1 100644
 +  remoteContainerId?: string;
  }
  
- const appName = (app: string) => APP_DISPLAY_NAME[app as AppId] ?? app;
-@@ -59,12 +62,21 @@ const RADIO_LABEL_CLASS =
+ const DEFAULT_CC_SWITCH_DIR = "~/.cc-switch/skills";
+@@ -52,15 +56,25 @@ const RADIO_LABEL_CLASS =
  export function SkillsStorageSheet({
    open,
    onOpenChange,
@@ -3393,7 +3463,10 @@ index f4803188..f74316d1 100644
 +  remoteContainerId,
  }: SkillsStorageSheetProps) {
    const { t } = useTranslation();
-   const { settings, updateSettings, autoSaveSettings } = useSettings();
+   const { settings, updateSettings, autoSaveSettings } = useSettings({
+     loadDirectories: false,
+     loadMetadata: false,
+   });
 -  const { data: installedSkills } = useInstalledSkills();
 +  const { data: installedSkills } = useInstalledSkills(
 +    remoteTargetId,
@@ -3401,7 +3474,7 @@ index f4803188..f74316d1 100644
 +  );
 +  const isRemote = Boolean(remoteTargetId);
    const { data: ccSwitchDirRaw } = useCcSwitchSkillsDir(open);
--  const resyncMutation = useResyncSkillsToApps();
+   const { resync, isPending: resyncPending } = useSkillsResync();
 +  const resyncMutation = useResyncSkillsToApps(
 +    remoteTargetId,
 +    remoteContainerId,
@@ -3409,7 +3482,7 @@ index f4803188..f74316d1 100644
  
    const location: SkillStorageLocation =
      settings?.skillStorageLocation ?? "cc_switch";
-@@ -200,6 +212,43 @@ export function SkillsStorageSheet({
+@@ -157,6 +171,43 @@ export function SkillsStorageSheet({
  
          {settings && (
            <>
@@ -3434,7 +3507,7 @@ index f4803188..f74316d1 100644
 +                    size="compact"
 +                    className="shrink-0"
 +                    disabled={resyncMutation.isPending}
-+                    onClick={() => void handleResync()}
++                    onClick={() => resyncMutation.mutate()}
 +                  >
 +                    {resyncMutation.isPending ? (
 +                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3453,7 +3526,7 @@ index f4803188..f74316d1 100644
              <fieldset className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
                <legend className={LEGEND_CLASS}>
                  {t("skills.storageSheet.locationTitle")}
-@@ -335,6 +384,8 @@ export function SkillsStorageSheet({
+@@ -292,6 +343,8 @@ export function SkillsStorageSheet({
                  </Button>
                </div>
              </fieldset>
@@ -3463,11 +3536,11 @@ index f4803188..f74316d1 100644
          )}
  
 diff --git a/src/components/skills/UnifiedSkillsPanel.tsx b/src/components/skills/UnifiedSkillsPanel.tsx
-index 210acc5c..0b4d2515 100644
+index f78f28b..46d68c3 100644
 --- a/src/components/skills/UnifiedSkillsPanel.tsx
 +++ b/src/components/skills/UnifiedSkillsPanel.tsx
-@@ -94,6 +94,9 @@ interface UnifiedSkillsPanelProps {
-   initialView?: SkillsView;
+@@ -123,6 +123,9 @@ interface UnifiedSkillsPanelProps {
+   initialView?: SkillsView | "discover";
    onInteractionBlockedChange?: (blocked: boolean) => void;
    onNavigationBlockedChange?: (blocked: boolean) => void;
 +  /** 远端目标（本补丁层）：非空时 Skills 数据源切到该目标自己的 SSOT */
@@ -3476,7 +3549,7 @@ index 210acc5c..0b4d2515 100644
  }
  
  function isEditableTarget(target: EventTarget | null) {
-@@ -119,10 +122,23 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
+@@ -148,10 +151,23 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
    initialView = "installed",
    onInteractionBlockedChange,
    onNavigationBlockedChange,
@@ -3491,7 +3564,7 @@ index 210acc5c..0b4d2515 100644
 +  const scopeLabel = t(isRemote ? "common.remoteScope" : "common.localScope", {
 +    defaultValue: isRemote ? "远端" : "本机",
 +  });
-   const appIds = useVisibleAppIds(SKILLS_APP_IDS);
+   const appIds = useVisibleAppIds(APP_IDS_WITH.skills);
 -  const { targets, setTargets, installTo } = useSkillInstallTargets(appIds);
 +  const { targets, setTargets, installTo } = useSkillInstallTargets(
 +    appIds,
@@ -3499,14 +3572,17 @@ index 210acc5c..0b4d2515 100644
 +    remoteContainerId,
 +  );
  
-   const [view, setView] = useState<SkillsView>(initialView);
-   // 「发现」段第一次打开后就一直挂着（隐藏而不卸载），来回切不再重新加载仓库列表
-@@ -162,31 +178,48 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
+   const resolvedInitialView: SkillsView =
+     initialView === "discover" ? "repos" : initialView;
+@@ -218,34 +234,50 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
      isError,
      error: loadError,
      refetch,
 -  } = useInstalledSkills();
 +  } = useInstalledSkills(remoteTargetId, remoteContainerId);
+   // 列表先用数据库快照渲染；本地元数据在后台线程刷新，有新结果时才刷新列表。
+-  // 独立 query 让开关/安装引起的列表失效不再重复扫描 SSOT 目录（issue #7848）。
+   useRefreshLocalSkillMetadata();
    const {
      data: skillBackups = [],
      refetch: refetchSkillBackups,
@@ -3559,10 +3635,10 @@ index 210acc5c..0b4d2515 100644
    const updateRepoFailures = updateCheck?.failures ?? [];
 -  const updateSkillMutation = useUpdateSkill();
 +  const updateSkillMutation = useUpdateSkill(remoteTargetId, remoteContainerId);
+   const { resync: resyncToApps, isPending: resyncPending } = useSkillsResync();
  
    const mutationPending =
-     deleteBackupMutation.isPending ||
-@@ -941,7 +974,9 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
+@@ -1070,7 +1102,9 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
                  {t("skillsPage.addMenu.zip")}
                </DropdownMenuItem>
                <DropdownMenuItem onSelect={() => void handleOpenImport()}>
@@ -3573,7 +3649,7 @@ index 210acc5c..0b4d2515 100644
                  {nUnmanaged > 0 && <NeutralBadge>{nUnmanaged}</NeutralBadge>}
                </DropdownMenuItem>
              </DropdownMenuContent>
-@@ -1068,7 +1103,9 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
+@@ -1193,7 +1227,9 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
        return (
          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-10 pb-12 text-center">
            <h2 className="m-0 text-section">{t("skillsPage.emptyTitle")}</h2>
@@ -3584,7 +3660,7 @@ index 210acc5c..0b4d2515 100644
            <div className="mt-2 flex gap-2">
              <Button
                type="button"
-@@ -1086,8 +1123,11 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
+@@ -1211,8 +1247,11 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
                onClick={() => void handleOpenImport()}
              >
                {nUnmanaged
@@ -3598,16 +3674,16 @@ index 210acc5c..0b4d2515 100644
              </Button>
            </div>
          </div>
-@@ -1457,6 +1497,8 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
-               onShowInstalled={showInstalled}
+@@ -1486,6 +1525,8 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
                onOpenRepoManager={() => setRepoManagerOpen(true)}
                onEnableFailures={recordEnableFailures}
+               onSkillsShRefreshChange={handleSkillsShRefreshChange}
 +              remoteTargetId={remoteTargetId}
 +              remoteContainerId={remoteContainerId}
              />
            </div>
          )}
-@@ -1634,6 +1676,7 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
+@@ -1843,6 +1884,7 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
            isImporting={importMutation.isPending}
            onImport={(imports) => void handleImport(imports)}
            onClose={() => setImportOpen(false)}
@@ -3615,7 +3691,7 @@ index 210acc5c..0b4d2515 100644
          />
        )}
  
-@@ -1671,7 +1714,12 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
+@@ -1880,7 +1922,12 @@ const UnifiedSkillsPanel: React.FC<UnifiedSkillsPanelProps> = ({
          onCancel={() => setConfirm(null)}
        />
  
@@ -3630,10 +3706,10 @@ index 210acc5c..0b4d2515 100644
        {repoManagerOpen && (
          <RepoManagerContainer onClose={() => setRepoManagerOpen(false)} />
 diff --git a/src/components/skills/useSkillInstallTargets.ts b/src/components/skills/useSkillInstallTargets.ts
-index 1de1f47a..26a82bec 100644
+index fd06aab..b639f13 100644
 --- a/src/components/skills/useSkillInstallTargets.ts
 +++ b/src/components/skills/useSkillInstallTargets.ts
-@@ -33,11 +33,15 @@ function writeStored(apps: AppId[]) {
+@@ -31,11 +31,15 @@ function writeStored(apps: AppId[]) {
   * 「安装到」：发现、ZIP、备份恢复都显式装进这里选的应用（默认记住上次的选择）。
   * 后端 install_skill_unified 只收一个应用，所以先装到第一个、再逐个启用其余的，不是原子的。
   */
@@ -3650,9 +3726,9 @@ index 1de1f47a..26a82bec 100644
 +  const toggleMutation = useToggleSkillApp(remoteTargetId, remoteContainerId);
  
    // 只算看得见的应用；一个都不剩时退回第一个可见应用
-   const targets = SKILLS_APP_IDS.filter(
+   const targets = APP_IDS_WITH.skills.filter(
 diff --git a/src/components/ui/sonner.tsx b/src/components/ui/sonner.tsx
-index 228bdb94..7fd8d13b 100644
+index 518403d..dd28460 100644
 --- a/src/components/ui/sonner.tsx
 +++ b/src/components/ui/sonner.tsx
 @@ -25,7 +25,10 @@ export function Toaster() {
@@ -3668,7 +3744,7 @@ index 228bdb94..7fd8d13b 100644
            error: "[&_[data-icon]]:text-danger",
            warning: "[&_[data-icon]]:text-warning",
 diff --git a/src/components/workspace/DailyMemoryPanel.tsx b/src/components/workspace/DailyMemoryPanel.tsx
-index cc5ae81e..4b6f525f 100644
+index 459c2b6..5cdcbe9 100644
 --- a/src/components/workspace/DailyMemoryPanel.tsx
 +++ b/src/components/workspace/DailyMemoryPanel.tsx
 @@ -16,12 +16,13 @@ import { FullScreenPanel } from "@/components/common/FullScreenPanel";
@@ -3730,16 +3806,16 @@ index cc5ae81e..4b6f525f 100644
  
    useEffect(() => {
      if (isOpen) {
-@@ -204,7 +212,7 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
-       setLoadingContent(true);
-       setEditingFile(filename);
+@@ -210,7 +218,7 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
+     async (filename: string) => {
+       const request = ++contentRequestRef.current;
        try {
 -        const data = await workspaceApi.readDailyMemoryFile(filename);
 +        const data = await api.readDailyMemoryFile(filename);
+         if (request !== contentRequestRef.current) return;
          setContent(data ?? "");
-       } catch (err) {
-         console.error("Failed to read daily memory file:", err);
-@@ -237,7 +245,7 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
+         setEditingFile(filename);
+@@ -244,7 +252,7 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
      if (!editingFile) return;
      setSaving(true);
      try {
@@ -3748,16 +3824,16 @@ index cc5ae81e..4b6f525f 100644
        toast.success(t("workspace.saveSuccess"));
      } catch (err) {
        console.error("Failed to save daily memory file:", err);
-@@ -251,7 +259,7 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
-   const handleDelete = useCallback(async () => {
-     if (!deletingFile) return;
+@@ -260,7 +268,7 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
+     // A pending read must not open the file during or after deletion.
+     contentRequestRef.current += 1;
      try {
 -      await workspaceApi.deleteDailyMemoryFile(deletingFile);
 +      await api.deleteDailyMemoryFile(deletingFile);
        toast.success(t("workspace.dailyMemory.deleteSuccess"));
        setDeletingFile(null);
        // If we were editing this file, go back to list
-@@ -353,15 +361,22 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
+@@ -357,15 +365,22 @@ const DailyMemoryPanel: React.FC<DailyMemoryPanelProps> = ({
          <div className="space-y-4">
            {/* Header with path, search, and create button */}
            <div className="flex items-center justify-between gap-2">
@@ -3788,7 +3864,7 @@ index cc5ae81e..4b6f525f 100644
                <HoverTip content={t("workspace.dailyMemory.searchScopeHint")}>
                  <Button
 diff --git a/src/components/workspace/WorkspaceFileEditor.tsx b/src/components/workspace/WorkspaceFileEditor.tsx
-index 240240f9..b3162b1b 100644
+index d213a51..40dc640 100644
 --- a/src/components/workspace/WorkspaceFileEditor.tsx
 +++ b/src/components/workspace/WorkspaceFileEditor.tsx
 @@ -4,9 +4,12 @@ import { toast } from "@/lib/toast";
@@ -3816,18 +3892,18 @@ index 240240f9..b3162b1b 100644
    const { t } = useTranslation();
 +  const api = workspaceApiFor({ remoteTargetId, remoteContainerId });
    const [content, setContent] = useState("");
-   const [loading, setLoading] = useState(true);
-   const [saving, setSaving] = useState(false);
-@@ -39,7 +45,7 @@ const WorkspaceFileEditor: React.FC<WorkspaceFileEditorProps> = ({
+   const [loadedFile, setLoadedFile] = useState<string | null>(null);
+   const onCloseRef = useRef(onClose);
+@@ -42,7 +48,7 @@ const WorkspaceFileEditor: React.FC<WorkspaceFileEditorProps> = ({
      if (!isOpen || !filename) return;
  
-     setLoading(true);
+     let cancelled = false;
 -    workspaceApi
 +    api
        .readFile(filename)
        .then((data) => {
-         setContent(data ?? "");
-@@ -54,7 +60,7 @@ const WorkspaceFileEditor: React.FC<WorkspaceFileEditorProps> = ({
+         if (cancelled) return;
+@@ -63,7 +69,7 @@ const WorkspaceFileEditor: React.FC<WorkspaceFileEditorProps> = ({
    const handleSave = useCallback(async () => {
      setSaving(true);
      try {
@@ -3837,7 +3913,7 @@ index 240240f9..b3162b1b 100644
      } catch (err) {
        console.error("Failed to save workspace file:", err);
 diff --git a/src/components/workspace/WorkspaceFilesPanel.tsx b/src/components/workspace/WorkspaceFilesPanel.tsx
-index 5b644fa5..cc497762 100644
+index 2735236..8217452 100644
 --- a/src/components/workspace/WorkspaceFilesPanel.tsx
 +++ b/src/components/workspace/WorkspaceFilesPanel.tsx
 @@ -18,7 +18,10 @@ import {
@@ -3917,7 +3993,7 @@ index 5b644fa5..cc497762 100644
  
        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
          {WORKSPACE_FILES.map((file) => {
-@@ -152,11 +169,15 @@ const WorkspaceFilesPanel: React.FC = () => {
+@@ -149,11 +166,15 @@ const WorkspaceFilesPanel: React.FC = () => {
          filename={editingFile ?? ""}
          isOpen={!!editingFile}
          onClose={handleEditorClose}

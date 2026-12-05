@@ -1,10 +1,10 @@
 diff --git a/src/index.css b/src/index.css
-index 98e26300..01b06362 100644
+index 9fa0c58..371c865 100644
 --- a/src/index.css
 +++ b/src/index.css
-@@ -584,3 +584,26 @@ input[type="password"]::-ms-clear {
-     flex: 1 1 0%;
-   }
+@@ -774,3 +774,26 @@ code,
+   -webkit-user-select: text;
+   cursor: auto;
  }
 +
 +/* 拖拽落点提示：松手后亮一圈，1.1s 淡出，不挡操作 */
@@ -30,11 +30,11 @@ index 98e26300..01b06362 100644
 +  animation: provider-drop-highlight 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
 +}
 diff --git a/src/types.ts b/src/types.ts
-index 15871610..eccb01d9 100644
+index 543c210..9172e1b 100644
 --- a/src/types.ts
 +++ b/src/types.ts
-@@ -377,6 +377,22 @@ export interface Settings {
-   enableClaudePluginIntegration?: boolean;
+@@ -431,6 +431,22 @@ export interface Settings {
+   copilotVscode?: { enabled: boolean; targets: string[] };
    // 跳过 Claude Code 初次安装确认（写入 ~/.claude.json 的 hasCompletedOnboarding）
    skipClaudeOnboarding?: boolean;
 +  // 是否启用桌面悬浮窗（加速球）
@@ -57,21 +57,21 @@ index 15871610..eccb01d9 100644
    launchOnStartup?: boolean;
    // 静默启动（程序启动时不显示主窗口）
 diff --git a/vite.config.ts b/vite.config.ts
-index c1e431a6..67ad8bc0 100644
+index a4a67e3..c22b066 100644
 --- a/vite.config.ts
 +++ b/vite.config.ts
-@@ -16,6 +16,14 @@ export default defineConfig(({ command }) => ({
+@@ -16,11 +16,13 @@ export default defineConfig(({ command }) => ({
    build: {
      outDir: "../dist",
      emptyOutDir: true,
-+    // 多页入口：主应用 + 悬浮窗（加速球）独立 HTML，
-+    // 让悬浮窗窗口只加载悬浮球/面板组件，彻底避免路由分派到主 App。
-+    rollupOptions: {
-+      input: {
-+        main: path.resolve(__dirname, "src/index.html"),
++    // 多页入口：主应用 + 托盘面板 + 悬浮窗（加速球）独立 HTML，
++    // 悬浮窗只加载悬浮球/面板组件，彻底避免路由分派到主 App。
+     rollupOptions: {
+-      // 托盘面板是单独的入口，不加载主界面
+       input: {
+         main: path.resolve(__dirname, "src/index.html"),
+         "tray-panel": path.resolve(__dirname, "src/tray-panel.html"),
 +        floating: path.resolve(__dirname, "src/floating.html"),
-+      },
-+    },
+       },
+     },
    },
-   server: {
-     port: 3000,

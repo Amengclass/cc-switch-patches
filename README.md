@@ -55,7 +55,7 @@
 ```
 1. 打开 仓库页面 → Actions → 「Build CC Switch Magic」
 2. 点「Run workflow」，填两个输入：
-     version   = 官方版本号（如 v4.0.4；留空 = base.json 锁定版）
+     version   = 官方版本号（如 v4.0.48；留空 = base.json 锁定版）
      platforms = 要构建哪些平台：全部 / Windows / Linux / macOS（可逗号分隔多个）
      make_release = 可选，勾了会顺手创建 Release
 3. 点绿色「Run workflow」，等 20~40 分钟
@@ -67,14 +67,14 @@
 或在本地推 tag 自动触发：
 
 ```bash
-git tag v4.0.4-Magic
-git push origin v4.0.4-Magic
+git tag v4.0.48-Magic
+git push origin v4.0.48-Magic
 ```
 
 ### 方式二：本地一键
 
 ```powershell
-.\magic.ps1 -Version v4.0.4     # 组装 + 验证 + 编译 → exe
+.\magic.ps1 -Version v4.0.48     # 组装 + 验证 + 编译 → exe
 ```
 
 产物：`cc-switch-build/src-tauri/target/debug/cc-switch-magic.exe`
@@ -84,8 +84,8 @@ git push origin v4.0.4-Magic
 想看清楚每一步时，挨个跑（都是已经验证过的脚本）：
 
 ```powershell
-# ① 组装：拉官方 v4.0.4 → 套 overlay → 结构化合并 → 打 10 个补丁
-.\scripts\apply.ps1 -TargetDir <目标目录> -Version v4.0.4
+# ① 组装：拉官方 v4.0.48 → 套 overlay → 结构化合并 → 打 10 个补丁
+.\scripts\apply.ps1 -TargetDir <目标目录> -Version v4.0.48
 
 # ② 验证：55 条功能断言
 .\checks\feature-checks.ps1 -TargetDir <目标目录>
@@ -262,7 +262,7 @@ t("myFeature.title")   // 然后在 src/i18n/locales/{zh,en,ja,zh-TW}.json 加 k
 
 ```powershell
 # 1) 组装：拉官方新版 → 套 overlay → 结构化合并 → 打补丁 → 锚点重放
-.\scripts\apply.ps1 -TargetDir <新目录> -Version v4.0.4
+.\scripts\apply.ps1 -TargetDir <新目录> -Version v4.0.48
 # 2) 零丢失门禁：证明官方新增的每一行都还在
 node .\scripts\check-upstream-sync.mjs --from <官方旧版树> --to <官方新版树> `
      --ours <我们的源码> --merged <组装结果> --waivers .\upstream-waivers.json

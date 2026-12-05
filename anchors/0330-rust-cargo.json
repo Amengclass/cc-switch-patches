@@ -18,13 +18,13 @@
     {
       "why": "自解压/更新包处理",
       "find": "flate2 = \"1\"\n",
-      "replace": "flate2 = \"1\"\ntar = \"0.4\"\n",
+      "replace": "flate2 = \"1\"\n# 远端 SSH：SFTP 收发、SSH 连接。tar 用于把目录打包成流过去（远端 skill 同步）\ntar = \"0.4\"\n",
       "expect": 1
     },
     {
       "why": "SSH 远程主机管理（russh + SFTP）与凭据存取（keyring）",
       "find": "sys-locale = \"0.3\"\n",
-      "replace": "sys-locale = \"0.3\"\nrussh = \"0.62.5\"\nrussh-sftp = \"2.3.0\"\nkeyring = \"3.6.3\"\n",
+      "replace": "sys-locale = \"0.3\"\n# 远端主机：SSH 连接与 SFTP；密码经 keyring/DPAPI 存取\nrussh = \"0.62.5\"\nrussh-sftp = \"2.3.0\"\nkeyring = \"3.6.3\"\n",
       "expect": 1
     },
     {

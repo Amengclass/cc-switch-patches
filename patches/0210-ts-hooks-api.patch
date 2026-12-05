@@ -1,13 +1,12 @@
 diff --git a/src/hooks/useDragSort.ts b/src/hooks/useDragSort.ts
-index 13d5fb6c..aae626fb 100644
+index c513653..a6eb393 100644
 --- a/src/hooks/useDragSort.ts
 +++ b/src/hooks/useDragSort.ts
-@@ -12,9 +12,16 @@ import { toast } from "@/lib/toast";
- import { useTranslation } from "react-i18next";
- import type { Provider } from "@/types";
+@@ -14,8 +14,15 @@ import type { Provider } from "@/types";
  import { providersApi, type AppId } from "@/lib/api";
+ import { appHas } from "@/config/appSpecs";
+ import { getLocaleFromLanguage } from "@/components/usage/format";
 +import { updateRemoteProviderSortOrder } from "@/lib/api/remote";
- import { isProxyAppId } from "@/config/appConfig";
  
 -export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
 +export function useDragSort(
@@ -20,7 +19,7 @@ index 13d5fb6c..aae626fb 100644
    const queryClient = useQueryClient();
    const { t, i18n } = useTranslation();
  
-@@ -75,25 +82,90 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
+@@ -71,25 +78,90 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
          sortIndex: index,
        }));
  
@@ -76,7 +75,7 @@ index 13d5fb6c..aae626fb 100644
 +      }
  
 -        // Routing apps derive failover order from sort_index.
--        if (isProxyAppId(appId)) {
+-        if (appHas(appId, "localProxy")) {
 +      try {
 +        if (remoteTargetId) {
 +          // 远端目标：排序写远端 SSOT；写成功后 invalidate 校准（乐观值已是新顺序，
@@ -104,7 +103,7 @@ index 13d5fb6c..aae626fb 100644
 +          });
 +
 +          // Routing apps derive failover order from sort_index.
-+          if (isProxyAppId(appId)) {
++          if (appHas(appId, "localProxy")) {
 +            await queryClient.invalidateQueries({
 +              queryKey: ["failoverQueue", appId],
 +            });
@@ -126,10 +125,12 @@ index 13d5fb6c..aae626fb 100644
          }
  
          toast.success(
-@@ -104,6 +176,14 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
+@@ -100,8 +172,14 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
          );
        } catch (error) {
          console.error("Failed to update provider sort order", error);
+-        // 排序可能已经存下、只是聚合名单没发布成：按库里的顺序重画，再拖一次会重试发布。
+-        void queryClient.invalidateQueries({ queryKey: ["providers", appId] });
 +        // 乐观更新回滚：写失败则恢复到拖动前的顺序
 +        if (remoteTargetId) {
 +          if (prevRemoteSortData !== undefined) {
@@ -141,7 +142,7 @@ index 13d5fb6c..aae626fb 100644
          toast.error(
            t("provider.sortUpdateFailed", {
              defaultValue: "排序更新失败",
-@@ -111,7 +191,7 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
+@@ -109,7 +187,7 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
          );
        }
      },
@@ -151,7 +152,7 @@ index 13d5fb6c..aae626fb 100644
  
    return {
 diff --git a/src/hooks/useHermes.ts b/src/hooks/useHermes.ts
-index 7b1e12eb..efd62b45 100644
+index 7b1e12e..efd62b4 100644
 --- a/src/hooks/useHermes.ts
 +++ b/src/hooks/useHermes.ts
 @@ -8,6 +8,12 @@ import {
@@ -303,7 +304,7 @@ index 7b1e12eb..efd62b45 100644
      },
      onError: (error) => {
 diff --git a/src/hooks/useMcp.ts b/src/hooks/useMcp.ts
-index c78838fb..8c65b076 100644
+index c78838f..d8bffb4 100644
 --- a/src/hooks/useMcp.ts
 +++ b/src/hooks/useMcp.ts
 @@ -1,40 +1,93 @@
@@ -320,7 +321,7 @@ index c78838fb..8c65b076 100644
 +} from "@/lib/api/remote";
  import type { McpServer, McpServersMap } from "@/types";
  import type { AppId } from "@/lib/api/types";
-+import { MCP_APP_IDS } from "@/config/appConfig";
++import { APP_IDS_WITH } from "@/config/appSpecs";
  import { runSequentialBulkAction } from "@/lib/utils/sequentialBulkAction";
  
 +// 本补丁层：远端目标（SSH 主机 / Docker 容器）下，MCP 数据源切到该目标自己的
@@ -542,7 +543,7 @@ index c78838fb..8c65b076 100644
 +    mutationFn: async (apps?: AppId[]) => {
 +      if (remoteTargetId) {
 +        // 远端：对每个 app 重投影 live（后端一次 SSH 连接内完成）
-+        const targetApps = apps ?? (MCP_APP_IDS as AppId[]);
++        const targetApps = apps ?? APP_IDS_WITH.mcp;
 +        for (const app of targetApps) {
 +          await reprojectRemoteMcpForApp(
 +            remoteTargetId,
@@ -593,7 +594,7 @@ index c78838fb..8c65b076 100644
 +}
 \ No newline at end of file
 diff --git a/src/hooks/useModeActions.ts b/src/hooks/useModeActions.ts
-index c146acc8..e3669e50 100644
+index 9d60a63..b3a3f4e 100644
 --- a/src/hooks/useModeActions.ts
 +++ b/src/hooks/useModeActions.ts
 @@ -5,6 +5,11 @@ import { toast } from "@/lib/toast";
@@ -606,13 +607,23 @@ index c146acc8..e3669e50 100644
 +  switchRemoteProvider,
 +} from "@/lib/api/remote";
  import { proxyKeys } from "@/lib/query/proxy";
+ import { invalidateClaudeOfficialLoginCaches } from "@/lib/query/subscription";
  import type { AppMode } from "@/types/proxy";
- import { extractErrorMessage } from "@/utils/errorUtils";
-@@ -22,7 +27,12 @@ export interface ModeSnapshot {
-  * 进入 / 离开路由和聚合模式。进入要先在确认框里确认；回到直连不弹框，toast 里给「撤销」，
-  * 撤销按原来的模式和路由目标重新进入。
-  */
+@@ -19,8 +24,21 @@ const RESTART_TO_APPLY = new Set<AppId>([
+   "agy",
+ ]);
+ 
+-/** 进入 / 离开路由和聚合模式。两个方向都先在确认框里确认，出错由确认框就地显示。 */
 -export function useModeActions(app: AppId) {
++export interface ModeSnapshot {
++  mode: AppMode;
++  routeProviderId: string | null;
++}
++
++/**
++ * 进入 / 离开路由和聚合模式。进入要先在确认框里确认；回到直连不弹框，toast 里给「撤销」，
++ * 撤销按原来的模式和路由目标重新进入。
++ */
 +export function useModeActions(
 +  app: AppId,
 +  /** 远端目标（本补丁层）：非空时进出模式走远端路由接管 API，不碰本机代理 */
@@ -622,7 +633,7 @@ index c146acc8..e3669e50 100644
    const { t } = useTranslation();
    const queryClient = useQueryClient();
    const [pending, setPending] = useState(false);
-@@ -36,9 +46,20 @@ export function useModeActions(app: AppId) {
+@@ -34,9 +52,20 @@ export function useModeActions(app: AppId) {
        queryClient.invalidateQueries({ queryKey: proxyKeys.status }),
        queryClient.invalidateQueries({ queryKey: proxyKeys.takeoverStatus }),
        queryClient.invalidateQueries({ queryKey: ["providers", app] }),
@@ -644,7 +655,7 @@ index c146acc8..e3669e50 100644
  
    /** 进入路由 / 聚合模式；已经在另一种代理模式时后端一次写完，不经过直连。抛出错误给确认框显示。 */
    const enter = useCallback(
-@@ -49,6 +70,45 @@ export function useModeActions(app: AppId) {
+@@ -47,6 +76,45 @@ export function useModeActions(app: AppId) {
      ) => {
        setPending(true);
        try {
@@ -690,16 +701,16 @@ index c146acc8..e3669e50 100644
          await proxyApi.setProxyTakeoverForApp(
            app,
            true,
-@@ -74,7 +134,7 @@ export function useModeActions(app: AppId) {
+@@ -78,7 +146,7 @@ export function useModeActions(app: AppId) {
          setPending(false);
        }
      },
--    [app, appName, refresh, t],
+-    [app, appName, refresh, restartHint, t],
 +    [app, appName, refresh, t, remoteTargetId, remoteContainerId],
    );
  
    /**
-@@ -95,6 +155,55 @@ export function useModeActions(app: AppId) {
+@@ -97,6 +165,26 @@ export function useModeActions(app: AppId) {
      }) => {
        setPending(true);
        try {
@@ -712,28 +723,6 @@ index c146acc8..e3669e50 100644
 +            remoteContainerId || undefined,
 +          );
 +          await refresh();
-+          const undo = async () => {
-+            try {
-+              await setRemoteRouteProxyApp(
-+                remoteTargetId,
-+                app,
-+                true,
-+                remoteContainerId || undefined,
-+              );
-+              await reapplyRemoteProvider(
-+                remoteTargetId,
-+                app,
-+                remoteContainerId || undefined,
-+              );
-+              await refresh();
-+            } catch (error) {
-+              toast.error(
-+                t("mode.toast.failed", {
-+                  detail: extractErrorMessage(error) || t("common.unknown"),
-+                }),
-+              );
-+            }
-+          };
 +          toast.success(
 +            [
 +              t("mode.toast.exited", { app: appName, provider: providerName }),
@@ -741,31 +730,24 @@ index c146acc8..e3669e50 100644
 +            ]
 +              .filter(Boolean)
 +              .join(""),
-+            {
-+              closeButton: true,
-+              duration: 8000,
-+              action:
-+                previous.mode !== "direct"
-+                  ? { label: t("mode.toast.undo"), onClick: () => void undo() }
-+                  : undefined,
-+            },
++            { closeButton: true },
 +          );
 +          return;
 +        }
          await proxyApi.setProxyTakeoverForApp(app, false);
          if (useProviderId && useProviderId !== directProviderId) {
            await providersApi.switch(useProviderId, app);
-@@ -151,7 +260,7 @@ export function useModeActions(app: AppId) {
+@@ -124,7 +212,7 @@ export function useModeActions(app: AppId) {
          setPending(false);
        }
      },
--    [app, appName, refresh, restartHint, t],
+-    [app, appName, queryClient, refresh, restartHint, t],
 +    [app, appName, refresh, restartHint, t, remoteTargetId, remoteContainerId],
    );
  
    return { enter, exitToDirect, pending, restartHint };
 diff --git a/src/hooks/useOpenClaw.ts b/src/hooks/useOpenClaw.ts
-index 764bfa29..3d2d6b60 100644
+index 764bfa2..3d2d6b6 100644
 --- a/src/hooks/useOpenClaw.ts
 +++ b/src/hooks/useOpenClaw.ts
 @@ -1,5 +1,13 @@
@@ -928,7 +910,7 @@ index 764bfa29..3d2d6b60 100644
        queryClient.invalidateQueries({ queryKey: openclawKeys.agentsDefaults });
        queryClient.invalidateQueries({ queryKey: openclawKeys.defaultModel });
 diff --git a/src/hooks/usePromptActions.ts b/src/hooks/usePromptActions.ts
-index cf77fa32..ea38e7c6 100644
+index cf77fa3..ea38e7c 100644
 --- a/src/hooks/usePromptActions.ts
 +++ b/src/hooks/usePromptActions.ts
 @@ -3,6 +3,12 @@ import { useState, useCallback, useEffect, useRef } from "react";
@@ -1308,11 +1290,11 @@ index cf77fa32..ea38e7c6 100644
    };
  }
 diff --git a/src/hooks/useProviderActions.ts b/src/hooks/useProviderActions.ts
-index 91d0f2d8..e429683a 100644
+index 75b1cec..15533fc 100644
 --- a/src/hooks/useProviderActions.ts
 +++ b/src/hooks/useProviderActions.ts
-@@ -18,18 +18,29 @@ import type {
- import type { OpenClawSuggestedDefaults } from "@/config/openclawProviderPresets";
+@@ -22,12 +22,18 @@ import {
+ } from "@/config/openclawProviderPresets";
  import type { ProviderEditorSave } from "@/lib/api/providers";
  import { injectCodingPlanUsageScript } from "@/config/codingPlanProviders";
 +import { buildProviderId } from "@/utils/providerId";
@@ -1328,11 +1310,12 @@ index 91d0f2d8..e429683a 100644
 +  useDeleteRemoteProviderMutation,
 +} from "@/lib/query/remoteMutations";
  import { usageKeys } from "@/lib/query/usage";
+ import { routeSwitchNotification } from "@/utils/routeSwitchNotification";
  import { extractErrorMessage } from "@/utils/errorUtils";
- import { openclawKeys } from "@/hooks/useOpenClaw";
- import { supportsOfficialProxyTakeover } from "@/utils/providerCapabilities";
- import { getRoutingReason } from "@/utils/routingReason";
+@@ -38,6 +44,11 @@ import { getRoutingReason } from "@/utils/routingReason";
  import { logFrontendInfo } from "@/lib/frontendLogger";
+ import { codexHistorySplitToastExtras } from "@/utils/codexHistorySplitHint";
+ import { appHas } from "@/config/appSpecs";
 +import { saveRemoteUsageScript } from "@/lib/api/remoteUsageScript";
 +import {
 +  getRemoteOpenClawDefaultModel,
@@ -1341,7 +1324,7 @@ index 91d0f2d8..e429683a 100644
  
  /**
   * Hook for managing provider actions (add, update, delete, switch)
-@@ -38,6 +49,9 @@ import { logFrontendInfo } from "@/lib/frontendLogger";
+@@ -46,6 +57,9 @@ import { appHas } from "@/config/appSpecs";
  export function useProviderActions(
    activeApp: AppId,
    isProxyTakeover?: boolean,
@@ -1351,7 +1334,7 @@ index 91d0f2d8..e429683a 100644
  ) {
    const { t } = useTranslation();
    const queryClient = useQueryClient();
-@@ -47,6 +61,12 @@ export function useProviderActions(
+@@ -55,6 +69,12 @@ export function useProviderActions(
    const deleteProviderMutation = useDeleteProviderMutation(activeApp);
    const switchProviderMutation = useSwitchProviderMutation(activeApp);
  
@@ -1364,7 +1347,7 @@ index 91d0f2d8..e429683a 100644
    // Claude 插件同步逻辑
    const syncClaudePlugin = useCallback(
      async (provider: Provider) => {
-@@ -87,6 +107,27 @@ export function useProviderActions(
+@@ -95,6 +115,27 @@ export function useProviderActions(
        },
      ) => {
        const enhanced = injectCodingPlanUsageScript(activeApp, provider);
@@ -1392,7 +1375,7 @@ index 91d0f2d8..e429683a 100644
        await addProviderMutation.mutateAsync(enhanced);
  
        // OpenClaw: register models to allowlist after adding provider
-@@ -135,7 +176,15 @@ export function useProviderActions(
+@@ -149,7 +190,15 @@ export function useProviderActions(
          }
        }
      },
@@ -1409,7 +1392,7 @@ index 91d0f2d8..e429683a 100644
    );
  
    // 更新供应商
-@@ -145,6 +194,19 @@ export function useProviderActions(
+@@ -159,6 +208,19 @@ export function useProviderActions(
        originalId?: string,
        editorSave?: ProviderEditorSave,
      ) => {
@@ -1429,22 +1412,23 @@ index 91d0f2d8..e429683a 100644
        await updateProviderMutation.mutateAsync({
          provider,
          originalId,
-@@ -161,7 +223,13 @@ export function useProviderActions(
+@@ -201,7 +263,14 @@ export function useProviderActions(
          );
        }
      },
--    [updateProviderMutation],
+-    [updateProviderMutation, activeApp, queryClient],
 +    [
 +      updateProviderMutation,
 +      updateRemoteProviderMutation,
 +      activeApp,
 +      remoteTargetId,
 +      remoteContainerId,
++      queryClient,
 +    ],
    );
  
    // 切换供应商
-@@ -293,14 +361,45 @@ export function useProviderActions(
+@@ -355,14 +424,45 @@ export function useProviderActions(
    // 删除供应商
    const deleteProvider = useCallback(
      async (id: string) => {
@@ -1491,7 +1475,7 @@ index 91d0f2d8..e429683a 100644
        try {
          const updatedProvider: Provider = {
            ...provider,
-@@ -341,7 +440,7 @@ export function useProviderActions(
+@@ -403,7 +503,7 @@ export function useProviderActions(
          toast.error(detail);
        }
      },
@@ -1499,8 +1483,8 @@ index 91d0f2d8..e429683a 100644
 +    [activeApp, queryClient, t, remoteTargetId, remoteContainerId],
    );
  
-   // Set provider as default model (OpenClaw only)
-@@ -371,6 +470,46 @@ export function useProviderActions(
+   // OpenCode：只写 opencode.json 顶层 model，small_model 不动
+@@ -512,6 +612,46 @@ export function useProviderActions(
  
        try {
          const primary = `${provider.id}/${selectedModel.id}`;
@@ -1547,20 +1531,30 @@ index 91d0f2d8..e429683a 100644
          const existingDefault = await openclawApi.getDefaultModel();
          const model: OpenClawDefaultModel = {
            ...(existingDefault ?? {}),
-@@ -404,7 +543,7 @@ export function useProviderActions(
+@@ -545,7 +685,14 @@ export function useProviderActions(
          toast.error(detail);
        }
      },
--    [queryClient, t],
-+    [queryClient, t, remoteTargetId, remoteContainerId],
+-    [activeApp, queryClient, setOpenCodeDefaultModel, t],
++    [
++      activeApp,
++      queryClient,
++      setOpenCodeDefaultModel,
++      t,
++      remoteTargetId,
++      remoteContainerId,
++    ],
    );
  
    return {
-@@ -418,6 +557,9 @@ export function useProviderActions(
-       addProviderMutation.isPending ||
-       updateProviderMutation.isPending ||
-       deleteProviderMutation.isPending ||
--      switchProviderMutation.isPending,
+@@ -555,5 +702,13 @@ export function useProviderActions(
+     deleteProvider,
+     saveUsageScript,
+     setAsDefaultModel,
++    isLoading:
++      addProviderMutation.isPending ||
++      updateProviderMutation.isPending ||
++      deleteProviderMutation.isPending ||
 +      switchProviderMutation.isPending ||
 +      addRemoteProviderMutation.isPending ||
 +      updateRemoteProviderMutation.isPending ||
@@ -1568,12 +1562,21 @@ index 91d0f2d8..e429683a 100644
    };
  }
 diff --git a/src/hooks/useSettingsForm.ts b/src/hooks/useSettingsForm.ts
-index 5300b339..decdb78d 100644
+index 688c016..356c17d 100644
 --- a/src/hooks/useSettingsForm.ts
 +++ b/src/hooks/useSettingsForm.ts
-@@ -51,6 +51,10 @@ const sanitizeDir = (value?: string | null): string | undefined => {
-   return trimmed.length > 0 ? trimmed : undefined;
- };
+@@ -40,6 +40,8 @@ function normalizeSettings(
+     enableClaudePluginIntegration: data.enableClaudePluginIntegration ?? false,
+     silentStartup: data.silentStartup ?? false,
+     skipClaudeOnboarding: data.skipClaudeOnboarding ?? false,
++    enableFloatingWindow: data.enableFloatingWindow ?? false,
++    floatingOpacity: clampOpacity(data.floatingOpacity ?? 0.97),
+     preserveCodexOfficialAuthOnSwitch:
+       data.preserveCodexOfficialAuthOnSwitch ?? false,
+     unifyCodexSessionHistory: data.unifyCodexSessionHistory ?? false,
+@@ -49,6 +51,10 @@ function normalizeSettings(
+   };
+ }
  
 +// 悬浮窗不透明度取值范围 0.2~1.0（与后端/滑块一致），收敛异常值
 +const clampOpacity = (v: number): number =>
@@ -1582,39 +1585,40 @@ index 5300b339..decdb78d 100644
  export interface UseSettingsFormResult {
    settings: SettingsFormState | null;
    isLoading: boolean;
-@@ -116,6 +120,8 @@ export function useSettingsForm(): UseSettingsFormResult {
-         data.enableClaudePluginIntegration ?? false,
-       silentStartup: data.silentStartup ?? false,
-       skipClaudeOnboarding: data.skipClaudeOnboarding ?? false,
-+      enableFloatingWindow: data.enableFloatingWindow ?? false,
-+      floatingOpacity: clampOpacity(data.floatingOpacity ?? 0.97),
-       preserveCodexOfficialAuthOnSwitch:
-         data.preserveCodexOfficialAuthOnSwitch ?? false,
-       unifyCodexSessionHistory: data.unifyCodexSessionHistory ?? false,
-@@ -145,6 +151,7 @@ export function useSettingsForm(): UseSettingsFormResult {
+@@ -107,7 +113,6 @@ export function useSettingsForm(): UseSettingsFormResult {
+     initialLanguageRef.current = savedSettings.language;
+     syncLanguage(savedSettings.language);
+   }, [savedSettings, syncLanguage]);
+-
+   const updateSettings = useCallback(
+     (updates: Partial<SettingsFormState>) => {
+       setSettingsState((prev) => {
+@@ -119,6 +124,7 @@ export function useSettingsForm(): UseSettingsFormResult {
              useAppWindowControls: false,
              enableClaudePluginIntegration: false,
              skipClaudeOnboarding: false,
 +            enableFloatingWindow: false,
              preserveCodexOfficialAuthOnSwitch: false,
              unifyCodexSessionHistory: false,
-             language: readPersistedLanguage(),
-@@ -184,6 +191,7 @@ export function useSettingsForm(): UseSettingsFormResult {
-           serverData.enableClaudePluginIntegration ?? false,
-         silentStartup: serverData.silentStartup ?? false,
-         skipClaudeOnboarding: serverData.skipClaudeOnboarding ?? false,
-+        enableFloatingWindow: serverData.enableFloatingWindow ?? false,
-         preserveCodexOfficialAuthOnSwitch:
-           serverData.preserveCodexOfficialAuthOnSwitch ?? false,
-         unifyCodexSessionHistory: serverData.unifyCodexSessionHistory ?? false,
+             codexStackClassicTools: true,
+@@ -146,8 +152,7 @@ export function useSettingsForm(): UseSettingsFormResult {
+     (serverData: Settings | null) => {
+       if (!serverData) return;
+ 
+-      setSettingsState(normalizeSettings(serverData, readPersistedLanguage));
+-      syncLanguage(initialLanguageRef.current);
++      setSettingsState(normalizeSettings(serverData, readPersistedLanguage));      syncLanguage(initialLanguageRef.current);
+     },
+     [readPersistedLanguage, syncLanguage],
+   );
 diff --git a/src/hooks/useSkills.ts b/src/hooks/useSkills.ts
-index 054b8778..0d850afe 100644
+index 3b62fe8..dae42c7 100644
 --- a/src/hooks/useSkills.ts
 +++ b/src/hooks/useSkills.ts
-@@ -16,46 +16,208 @@ import {
-   type SkillsShSearchResult,
- } from "@/lib/api/skills";
- import type { AppId } from "@/lib/api/types";
+@@ -25,20 +25,145 @@ import {
+   replaceRepoDiscovery,
+   skillRepoConfigKey,
+ } from "@/hooks/useSkills.helpers";
 +import {
 +  bulkToggleRemoteSkillApp,
 +  checkRemoteSkillUpdates,
@@ -1631,7 +1635,6 @@ index 054b8778..0d850afe 100644
 +  toggleRemoteSkillApp,
 +  updateRemoteSkill,
 +} from "@/lib/api/remote";
- import { mergeImportedSkills } from "@/hooks/useSkills.helpers";
  import { readLocalCache, writeLocalCache } from "@/lib/localCache";
  import { runSequentialBulkAction } from "@/lib/utils/sequentialBulkAction";
  
@@ -1762,6 +1765,10 @@ index 054b8778..0d850afe 100644
    });
  }
  
+@@ -67,28 +192,65 @@ export function useRefreshLocalSkillMetadata() {
+   });
+ }
+ 
 -export function useSkillBackups() {
 +const backupsKey = (remoteTargetId?: string, remoteContainerId?: string) =>
 +  remoteTargetId
@@ -1834,7 +1841,7 @@ index 054b8778..0d850afe 100644
    });
  }
  
-@@ -101,11 +263,16 @@ export function useDiscoverableSkillsFailures() {
+@@ -254,11 +416,16 @@ export function useDiscoverableSkillsFailures() {
  }
  
  /**
@@ -1853,7 +1860,7 @@ index 054b8778..0d850afe 100644
    return useMutation({
      mutationFn: ({
        skill,
-@@ -113,19 +280,30 @@ export function useInstallSkill() {
+@@ -266,19 +433,30 @@ export function useInstallSkill() {
      }: {
        skill: DiscoverableSkill;
        currentApp: AppId;
@@ -1890,7 +1897,7 @@ index 054b8778..0d850afe 100644
        ]),
    });
  }
-@@ -134,24 +312,31 @@ export function useInstallSkill() {
+@@ -287,24 +465,31 @@ export function useInstallSkill() {
   * 卸载 Skill
   * 成功后直接移除已安装缓存，并在结束后收敛备份与未管理列表
   */
@@ -1932,7 +1939,7 @@ index 054b8778..0d850afe 100644
          (oldData) =>
            oldData && {
              ...oldData,
-@@ -164,13 +349,20 @@ export function useUninstallSkill() {
+@@ -317,13 +502,20 @@ export function useUninstallSkill() {
      // unmanaged copy after a successful uninstall.
      onSettled: () =>
        Promise.all([
@@ -1956,7 +1963,7 @@ index 054b8778..0d850afe 100644
    const queryClient = useQueryClient();
    return useMutation({
      mutationFn: ({
-@@ -179,11 +371,23 @@ export function useRestoreSkillBackup() {
+@@ -332,11 +524,23 @@ export function useRestoreSkillBackup() {
      }: {
        backupId: string;
        currentApp: AppId;
@@ -1983,7 +1990,7 @@ index 054b8778..0d850afe 100644
        ]),
    });
  }
-@@ -191,8 +395,12 @@ export function useRestoreSkillBackup() {
+@@ -344,8 +548,12 @@ export function useRestoreSkillBackup() {
  /**
   * 切换 Skill 在特定应用的启用状态
   */
@@ -1997,7 +2004,7 @@ index 054b8778..0d850afe 100644
    return useMutation({
      mutationFn: ({
        id,
-@@ -202,17 +410,23 @@ export function useToggleSkillApp() {
+@@ -355,50 +563,59 @@ export function useToggleSkillApp() {
        id: string;
        app: AppId;
        enabled: boolean;
@@ -2012,35 +2019,62 @@ index 054b8778..0d850afe 100644
 +            remoteContainerId,
 +          )
 +        : skillsApi.toggleApp(id, app, enabled),
-     // 乐观更新：点了格子立刻翻过来，不等写完再刷新；失败时回滚
+     // 乐观更新：点了格子立刻翻过来，不等写完再刷新；失败时只回滚这一格。
+     // 不能整份还原发起前的列表：几次开关可能同时在途（如发现页并发安装到多个应用），
+     // 整份还原会把别人已成功的格子也翻回去。
      onMutate: async ({ id, app, enabled }) => {
 -      await queryClient.cancelQueries({ queryKey: ["skills", "installed"] });
--      const previous = queryClient.getQueryData<InstalledSkill[]>([
--        "skills",
--        "installed",
--      ]);
 +      await queryClient.cancelQueries({ queryKey: key });
-+      const previous = queryClient.getQueryData<InstalledSkill[]>(key);
-       if (previous) {
-         queryClient.setQueryData<InstalledSkill[]>(
--          ["skills", "installed"],
-+          key,
-           previous.map((skill) =>
-             skill.id === id
-               ? { ...skill, apps: { ...skill.apps, [app]: enabled } }
-@@ -224,17 +438,20 @@ export function useToggleSkillApp() {
+       const skill = queryClient
+-        .getQueryData<InstalledSkill[]>(["skills", "installed"])
++        .getQueryData<InstalledSkill[]>(key)
+         ?.find((item) => item.id === id);
+       const previous = skill
+         ? Boolean((skill.apps as Partial<Record<AppId, boolean>>)[app])
+         : undefined;
+-      setInstalledSkillApp(queryClient, id, app, enabled);
++      queryClient.setQueryData<InstalledSkill[]>(key, (list) =>
++        list?.map((item) =>
++          item.id === id
++            ? { ...item, apps: { ...item.apps, [app]: enabled } }
++            : item,
++        ),
++      );
+       return { previous };
      },
-     onError: (_error, _vars, context) => {
-       if (context?.previous) {
--        queryClient.setQueryData(["skills", "installed"], context.previous);
-+        queryClient.setQueryData(key, context.previous);
+     onError: (_error, { id, app }, context) => {
+       if (context?.previous !== undefined) {
+-        setInstalledSkillApp(queryClient, id, app, context.previous);
++        queryClient.setQueryData<InstalledSkill[]>(key, (list) =>
++          list?.map((item) =>
++            item.id === id
++              ? { ...item, apps: { ...item.apps, [app]: context.previous } }
++              : item,
++          ),
++        );
        }
      },
--    onSuccess: () =>
+-    // 失败也重新拉一次：后端已按自己的状态回滚，以它为准
+-    onSettled: () =>
 -      queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
-+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
++    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
    });
  }
+ 
+-function setInstalledSkillApp(
+-  queryClient: QueryClient,
+-  id: string,
+-  app: AppId,
+-  enabled: boolean,
+-) {
+-  queryClient.setQueryData<InstalledSkill[]>(["skills", "installed"], (list) =>
+-    list?.map((skill) =>
+-      skill.id === id
+-        ? { ...skill, apps: { ...skill.apps, [app]: enabled } }
+-        : skill,
+-    ),
+-  );
+-}
  
  /** Toggle multiple Skills serially because each operation writes app files. */
 -export function useBulkToggleSkillApp() {
@@ -2053,7 +2087,7 @@ index 054b8778..0d850afe 100644
    return useMutation({
      mutationFn: ({
        ids,
-@@ -245,11 +462,18 @@ export function useBulkToggleSkillApp() {
+@@ -409,11 +626,18 @@ export function useBulkToggleSkillApp() {
        app: AppId;
        enabled: boolean;
      }) =>
@@ -2077,7 +2111,7 @@ index 054b8778..0d850afe 100644
    });
  }
  
-@@ -261,13 +485,22 @@ export function useBulkToggleSkillApp() {
+@@ -425,13 +649,22 @@ export function useBulkToggleSkillApp() {
   * - 默认 enabled: false：仅订阅共享缓存（如顶栏「导入」按钮的绿点提示），
   *   不主动触发扫描。两者共用同一 queryKey，面板扫描完成后绿点会自动亮起。
   */
@@ -2104,7 +2138,7 @@ index 054b8778..0d850afe 100644
    });
  }
  
-@@ -275,23 +508,72 @@ export function useScanUnmanagedSkills(options?: { enabled?: boolean }) {
+@@ -439,15 +672,62 @@ export function useScanUnmanagedSkills(options?: { enabled?: boolean }) {
   * 从应用目录导入 Skills
   * 成功后先合并缓存，并在结束后刷新所有可能受影响的列表
   */
@@ -2173,19 +2207,20 @@ index 054b8778..0d850afe 100644
        );
      },
      // Import may persist Skills or auto-discovered repositories before a
-     // later item fails, so refresh every affected authoritative collection.
-     onSettled: () =>
-       Promise.all([
+@@ -465,8 +745,10 @@ export function useImportSkillsFromApps() {
+         queryKey: ["skills", "discoverable"],
+       });
+       return Promise.all([
 -        queryClient.invalidateQueries({ queryKey: ["skills", "installed"] }),
 -        queryClient.invalidateQueries({ queryKey: ["skills", "unmanaged"] }),
 +        queryClient.invalidateQueries({ queryKey: key }),
 +        queryClient.invalidateQueries({
 +          queryKey: unmanagedKey(remoteTargetId, remoteContainerId),
 +        }),
-         queryClient.invalidateQueries({ queryKey: ["skills", "repos"] }),
-         queryClient.invalidateQueries({
-           queryKey: ["skills", "discoverable"],
-@@ -343,8 +625,12 @@ export function useRemoveSkillRepo() {
+       ]);
+     },
+   });
+@@ -608,8 +890,12 @@ export function useRemoveSkillRepo() {
   * 从 ZIP 文件安装 Skills
   * 成功后先合并缓存，并在结束后刷新权威列表
   */
@@ -2199,7 +2234,7 @@ index 054b8778..0d850afe 100644
    return useMutation({
      mutationFn: ({
        filePath,
-@@ -352,19 +638,31 @@ export function useInstallSkillsFromZip() {
+@@ -617,19 +903,31 @@ export function useInstallSkillsFromZip() {
      }: {
        filePath: string;
        currentApp: AppId;
@@ -2237,7 +2272,7 @@ index 054b8778..0d850afe 100644
        ]),
    });
  }
-@@ -374,10 +672,23 @@ export function useInstallSkillsFromZip() {
+@@ -639,10 +937,23 @@ export function useInstallSkillsFromZip() {
  /**
   * 检查 Skills 更新（手动触发）；结果里带着没读到的仓库
   */
@@ -2264,7 +2299,7 @@ index 054b8778..0d850afe 100644
      enabled: false,
      staleTime: 5 * 60 * 1000,
    });
-@@ -386,22 +697,26 @@ export function useCheckSkillUpdates() {
+@@ -651,22 +962,26 @@ export function useCheckSkillUpdates() {
  /**
   * 更新单个 Skill
   */
@@ -2303,7 +2338,7 @@ index 054b8778..0d850afe 100644
          (oldData) => {
            if (!oldData) return oldData;
            return {
-@@ -414,7 +729,9 @@ export function useUpdateSkill() {
+@@ -679,7 +994,9 @@ export function useUpdateSkill() {
      // Updating creates an uninstall-style backup before replacing SSOT files;
      // refresh even when replacement or persistence fails later.
      onSettled: () =>
@@ -2314,7 +2349,7 @@ index 054b8778..0d850afe 100644
    });
  }
  
-@@ -452,13 +769,28 @@ export type {
+@@ -718,14 +1035,29 @@ const SKILLS_RESYNC_MUTATION_KEY = ["skills", "resyncToApps"] as const;
  
  /**
   * 立即重新同步：按开关和当前同步方式把 Skill 重新投影到各应用目录
@@ -2327,6 +2362,7 @@ index 054b8778..0d850afe 100644
 +) {
    const queryClient = useQueryClient();
    return useMutation({
+     mutationKey: SKILLS_RESYNC_MUTATION_KEY,
 -    mutationFn: () => skillsApi.resyncToApps(),
 +    mutationFn: async (): Promise<
 +      import("@/lib/api/skills").SkillAppSyncOutcome[]
@@ -2346,7 +2382,7 @@ index 054b8778..0d850afe 100644
    });
  }
  
-@@ -472,4 +804,4 @@ export function useCcSwitchSkillsDir(enabled = true) {
+@@ -744,4 +1076,4 @@ export function useCcSwitchSkillsDir(enabled = true) {
      enabled,
      staleTime: Infinity,
    });
@@ -2354,18 +2390,18 @@ index 054b8778..0d850afe 100644
 +}
 \ No newline at end of file
 diff --git a/src/hooks/useStreamCheck.ts b/src/hooks/useStreamCheck.ts
-index c9a19af5..dd27cd8e 100644
+index c0d4c3e..29fb139 100644
 --- a/src/hooks/useStreamCheck.ts
 +++ b/src/hooks/useStreamCheck.ts
-@@ -3,6 +3,7 @@ import { toast } from "@/lib/toast";
- import { useTranslation } from "react-i18next";
+@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
+ import type { TFunction } from "i18next";
  import {
    streamCheckProvider,
 +  streamCheckRemoteProvider,
+   type NetworkErrorKind,
    type StreamCheckResult,
  } from "@/lib/api/connectivity-check";
- import type { AppId } from "@/lib/api";
-@@ -14,7 +15,12 @@ import type { AppId } from "@/lib/api";
+@@ -34,7 +35,12 @@ function unreachableHint(t: TFunction, kind?: NetworkErrorKind): string {
   * 刻意 **不** 重置故障转移熔断器——可达 ≠ 配置正确，一个端口通但鉴权废的供应商
   * 不应被误判为"健康"而切回线上。熔断器只由真实转发流量驱动（见 proxy/forwarder.rs）。
   */
@@ -2379,7 +2415,7 @@ index c9a19af5..dd27cd8e 100644
    const { t } = useTranslation();
    const [checkingIds, setCheckingIds] = useState<Set<string>>(new Set());
  
-@@ -26,7 +32,14 @@ export function useStreamCheck(appId: AppId) {
+@@ -46,7 +52,14 @@ export function useStreamCheck(appId: AppId) {
        setCheckingIds((prev) => new Set(prev).add(providerId));
  
        try {
@@ -2395,7 +2431,7 @@ index c9a19af5..dd27cd8e 100644
  
          if (result.status === "operational") {
            toast.success(
-@@ -82,7 +95,7 @@ export function useStreamCheck(appId: AppId) {
+@@ -99,7 +112,7 @@ export function useStreamCheck(appId: AppId) {
          });
        }
      },
@@ -2405,10 +2441,10 @@ index c9a19af5..dd27cd8e 100644
  
    const isChecking = useCallback(
 diff --git a/src/lib/api/connectivity-check.ts b/src/lib/api/connectivity-check.ts
-index c2570a6e..0bf502ec 100644
+index 7df3448..4d314ed 100644
 --- a/src/lib/api/connectivity-check.ts
 +++ b/src/lib/api/connectivity-check.ts
-@@ -27,3 +27,21 @@ export async function streamCheckProvider(
+@@ -37,3 +37,21 @@ export async function streamCheckProvider(
  ): Promise<StreamCheckResult> {
    return invoke("stream_check_provider", { appType, providerId });
  }
@@ -2431,10 +2467,10 @@ index c2570a6e..0bf502ec 100644
 +  });
 +}
 diff --git a/src/lib/api/sessions.ts b/src/lib/api/sessions.ts
-index 4af5ea27..36ea5162 100644
+index 31d6597..e2576a2 100644
 --- a/src/lib/api/sessions.ts
 +++ b/src/lib/api/sessions.ts
-@@ -11,6 +11,9 @@ export interface DeleteSessionOptions {
+@@ -14,6 +14,9 @@ export interface DeleteSessionOptions {
    providerId: string;
    sessionId: string;
    sourcePath: string;
@@ -2444,7 +2480,7 @@ index 4af5ea27..36ea5162 100644
  }
  
  export interface DeleteSessionResult extends DeleteSessionOptions {
-@@ -107,7 +110,17 @@ export const sessionsApi = {
+@@ -143,7 +146,17 @@ export const sessionsApi = {
    },
  
    async delete(options: DeleteSessionOptions): Promise<boolean> {
@@ -2463,7 +2499,7 @@ index 4af5ea27..36ea5162 100644
      return await invoke("delete_session", {
        providerId,
        sessionId,
-@@ -118,6 +131,39 @@ export const sessionsApi = {
+@@ -154,6 +167,39 @@ export const sessionsApi = {
    async deleteMany(
      items: DeleteSessionOptions[],
    ): Promise<DeleteSessionResult[]> {
@@ -2504,7 +2540,7 @@ index 4af5ea27..36ea5162 100644
    },
  
 diff --git a/src/lib/api/workspace.ts b/src/lib/api/workspace.ts
-index 0f53dcb1..50b6047e 100644
+index 0f53dcb..50b6047 100644
 --- a/src/lib/api/workspace.ts
 +++ b/src/lib/api/workspace.ts
 @@ -17,6 +17,84 @@ export interface DailyMemorySearchResult {
@@ -2593,11 +2629,11 @@ index 0f53dcb1..50b6047e 100644
    async readFile(filename: string): Promise<string | null> {
      return invoke<string | null>("read_workspace_file", { filename });
 diff --git a/src/lib/navigation.ts b/src/lib/navigation.ts
-index f80c636d..72736b0e 100644
+index 50c3866..4049e33 100644
 --- a/src/lib/navigation.ts
 +++ b/src/lib/navigation.ts
-@@ -22,7 +22,9 @@ export type GlobalPage =
-   | "skillsDiscovery"
+@@ -23,7 +23,9 @@ export type GlobalPage =
+   | "plugins"
    | "prompts"
    | "sessions"
 -  | "apps";
@@ -2607,7 +2643,7 @@ index f80c636d..72736b0e 100644
  
  export type View = AppPage | GlobalPage | "settings";
  
-@@ -59,6 +61,7 @@ const GLOBAL_PAGES: GlobalPage[] = [
+@@ -61,6 +63,7 @@ const GLOBAL_PAGES: GlobalPage[] = [
    "prompts",
    "sessions",
    "apps",
@@ -2616,49 +2652,18 @@ index f80c636d..72736b0e 100644
  
  export const VIEW_STORAGE_KEY = "cc-switch-last-view";
 diff --git a/src/lib/query/mutations.ts b/src/lib/query/mutations.ts
-index d83520cb..ba87c0d1 100644
+index 546c0af..3a1e4aa 100644
 --- a/src/lib/query/mutations.ts
 +++ b/src/lib/query/mutations.ts
-@@ -10,7 +10,7 @@ import {
-   extractErrorMessage,
-   translatePiProviderMutationError,
- } from "@/utils/errorUtils";
--import { generateUUID } from "@/utils/uuid";
-+import { buildProviderId } from "@/utils/providerId";
- import { openclawKeys } from "@/hooks/useOpenClaw";
- import { invalidateHermesProviderCaches } from "@/hooks/useHermes";
- import { proxyKeys } from "@/lib/query/proxy";
-@@ -64,28 +64,7 @@ export const useAddProviderMutation = (appId: AppId) => {
- 
-       let id: string;
- 
--      if (
--        appId === "opencode" ||
--        appId === "openclaw" ||
--        appId === "hermes" ||
--        appId === "pi" ||
--        appId === "mcode"
--      ) {
--        if (
--          providerInput.category === "omo" ||
--          providerInput.category === "omo-slim"
--        ) {
--          const prefix = providerInput.category === "omo" ? "omo" : "omo-slim";
--          id = `${prefix}-${generateUUID()}`;
--        } else {
--          if (!providerInput.providerKey) {
--            throw new Error(`Provider key is required for ${appId}`);
--          }
--          id = providerInput.providerKey;
--        }
--      } else {
--        id = generateUUID();
--      }
-+      id = buildProviderId(appId, providerInput);
- 
+@@ -99,7 +99,6 @@ export const useAddProviderMutation = (appId: AppId) => {
+       } else {
+         id = generateUUID();
+       }
+-
        const newProvider: Provider = {
          ...rest,
-@@ -404,8 +383,17 @@ export const useDeleteSessionMutation = () => {
+         id,
+@@ -500,8 +499,17 @@ export const useDeleteSessionMutation = () => {
        return input;
      },
      onSuccess: async (input) => {
@@ -2677,7 +2682,7 @@ index d83520cb..ba87c0d1 100644
          ?.find(
            (session) =>
              session.providerId === input.providerId &&
-@@ -413,7 +401,7 @@ export const useDeleteSessionMutation = () => {
+@@ -509,7 +517,7 @@ export const useDeleteSessionMutation = () => {
              session.sourcePath === input.sourcePath,
          );
        const deletedTitle = deleted?.title?.trim() || deleted?.summary?.trim();
@@ -2686,7 +2691,7 @@ index d83520cb..ba87c0d1 100644
          (current ?? []).filter(
            (session) =>
              !(
-@@ -426,6 +414,19 @@ export const useDeleteSessionMutation = () => {
+@@ -522,6 +530,19 @@ export const useDeleteSessionMutation = () => {
        queryClient.removeQueries({
          queryKey: sessionKeys.messages(input.providerId, input.sourcePath),
        });
@@ -2707,13 +2712,13 @@ index d83520cb..ba87c0d1 100644
          queryKey: sessionKeys.transcript(input.providerId, input.sourcePath),
        });
 diff --git a/src/lib/query/queries.ts b/src/lib/query/queries.ts
-index e2f34ca3..38adc482 100644
+index 12d56e5..5db302c 100644
 --- a/src/lib/query/queries.ts
 +++ b/src/lib/query/queries.ts
-@@ -10,6 +10,10 @@ import {
- import type { Provider, Settings, UsageResult, SessionMeta } from "@/types";
+@@ -8,6 +8,10 @@ import type { Provider, UsageResult, SessionMeta } from "@/types";
  import { usageKeys } from "@/lib/query/usage";
  import { extractErrorMessage } from "@/utils/errorUtils";
+ export { useSettingsQuery } from "./settings";
 +import {
 +  listRemoteSessionsAll,
 +  queryRemoteProviderUsage,
@@ -2721,7 +2726,7 @@ index e2f34ca3..38adc482 100644
  
  const sortProviders = (
    providers: Record<string, Provider>,
-@@ -100,6 +104,8 @@ export const useSettingsQuery = (): UseQueryResult<Settings> => {
+@@ -95,6 +99,8 @@ export const useProvidersQuery = (
  export interface UseUsageQueryOptions {
    enabled?: boolean;
    autoQueryInterval?: number; // 自动查询间隔（分钟），0 表示禁用
@@ -2730,7 +2735,7 @@ index e2f34ca3..38adc482 100644
  }
  
  /** keep-last-good 判定所需的最小结果形状（UsageResult / SubscriptionQuota 都满足）。 */
-@@ -248,7 +254,7 @@ export const useUsageQuery = (
+@@ -243,7 +249,7 @@ export const useUsageQuery = (
    appId: AppId,
    options?: UseUsageQueryOptions,
  ) => {
@@ -2739,7 +2744,7 @@ index e2f34ca3..38adc482 100644
  
    // 计算 staleTime：如果有自动刷新间隔，使用该间隔；否则默认 5 分钟
    // 这样可以避免切换 app 页面时重复触发查询
-@@ -258,9 +264,26 @@ export const useUsageQuery = (
+@@ -253,9 +259,26 @@ export const useUsageQuery = (
        : 5 * 60 * 1000; // 默认 5 分钟
  
    const query = useQuery<UsageResult>({
@@ -2769,7 +2774,7 @@ index e2f34ca3..38adc482 100644
      refetchInterval:
        autoQueryInterval > 0
          ? Math.max(autoQueryInterval, 1) * 60 * 1000 // 最小1分钟
-@@ -305,10 +328,18 @@ export const useUsageQuery = (
+@@ -300,10 +323,18 @@ export const useUsageQuery = (
    };
  };
  
@@ -2792,7 +2797,7 @@ index e2f34ca3..38adc482 100644
    });
  };
 diff --git a/src/lib/query/sessions.ts b/src/lib/query/sessions.ts
-index 33441d50..f0cd2c40 100644
+index a6c9d08..178e3ce 100644
 --- a/src/lib/query/sessions.ts
 +++ b/src/lib/query/sessions.ts
 @@ -5,6 +5,11 @@ import {
@@ -2827,7 +2832,7 @@ index 33441d50..f0cd2c40 100644
        providerId,
        sourcePath,
        ref ? stableKey(ref) : null,
-@@ -185,12 +199,40 @@ export interface SessionTranscriptResult {
+@@ -171,12 +185,40 @@ export interface SessionTranscriptResult {
  export const useSessionTranscript = (
    providerId?: string,
    sourcePath?: string,
@@ -2869,7 +2874,7 @@ index 33441d50..f0cd2c40 100644
        const previous = queryClient.getQueryData<TranscriptState>(queryKey);
        const live = !previous?.done;
        return loadTranscript(providerId!, sourcePath!, (state) => {
-@@ -241,15 +283,35 @@ export const useBlockContent = (
+@@ -227,15 +269,35 @@ export const useBlockContent = (
    providerId: string | undefined,
    sourcePath: string | undefined,
    ref: ContentRef | undefined,
@@ -2911,7 +2916,7 @@ index 33441d50..f0cd2c40 100644
      initialPageParam: 0,
      getNextPageParam: (last, pages) => {
        const loaded = pages.reduce((sum, page) => sum + page.text.length, 0);
-@@ -322,11 +384,21 @@ const loadImageUrl = (
+@@ -310,13 +372,22 @@ const loadImageUrl = (
    providerId: string,
    sourcePath: string,
    image: ImageRef,
@@ -2920,9 +2925,11 @@ index 33441d50..f0cd2c40 100644
  ) => {
    let pending = imageLoads.get(key);
    if (!pending) {
--    pending = sessionsApi
+     const gen = imageCacheGeneration;
+-    const req = sessionsApi
 -      .getImage(providerId, sourcePath, image)
-+    pending = (remoteTargetId
+-      .then((bytes) => {
++    const req = (remoteTargetId
 +      ? getRemoteSessionImage(
 +          remoteTargetId,
 +          sourcePath,
@@ -2931,11 +2938,11 @@ index 33441d50..f0cd2c40 100644
 +          remoteContainerId,
 +        )
 +      : sessionsApi.getImage(providerId, sourcePath, image)
-+    )
-       .then((bytes) => {
-         const url = URL.createObjectURL(
-           new Blob([bytes], { type: image.mediaType }),
-@@ -378,11 +450,18 @@ export const useSessionImage = (
++    )      .then((bytes) => {
+         if (gen !== imageCacheGeneration) return "";
+         const existing = imageCache.get(key);
+         if (existing) return existing.url;
+@@ -376,11 +447,18 @@ export const useSessionImage = (
    providerId: string | undefined,
    sourcePath: string | undefined,
    image: ImageRef | undefined,
@@ -2956,7 +2963,7 @@ index 33441d50..f0cd2c40 100644
    const [state, setState] = useState<SessionImageResult>({
      url: null,
      isLoading: false,
-@@ -403,7 +482,14 @@ export const useSessionImage = (
+@@ -401,7 +479,14 @@ export const useSessionImage = (
      } else {
        setState({ url: null, isLoading: true, error: null });
        startWaiting(key);
@@ -2973,10 +2980,10 @@ index 33441d50..f0cd2c40 100644
            stopWaiting(key);
            // 已卸载就不占用；不再等它了，补一次淘汰以免超出上限
 diff --git a/src/lib/query/usage.ts b/src/lib/query/usage.ts
-index fd4e41cb..89b1513e 100644
+index 905b58f..9df128d 100644
 --- a/src/lib/query/usage.ts
 +++ b/src/lib/query/usage.ts
-@@ -367,11 +367,19 @@ export function useSessionUsageLastSync() {
+@@ -400,11 +400,19 @@ export function useSessionUsageLastSync(options?: UsageQueryOptions) {
    });
  }
  

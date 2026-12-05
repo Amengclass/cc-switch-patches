@@ -1,60 +1,204 @@
 diff --git a/src-tauri/src/app_config.rs b/src-tauri/src/app_config.rs
-index 31cb246b..c66de807 100644
+index 6742660..34db923 100644
 --- a/src-tauri/src/app_config.rs
 +++ b/src-tauri/src/app_config.rs
-@@ -23,6 +23,10 @@ pub struct McpApps {
-     pub hermes: bool,
-     #[serde(default)]
-     pub pi: bool,
-+    /// 本补丁层新增：OpenClaw 4.x 原生 MCP 支持（openclaw.json 顶层 mcp.servers）。
-+    /// 官方 v4.0.4 没有这个字段（`is_enabled_for` 里 OpenClaw 恒 false）。
-+    #[serde(default)]
-+    pub openclaw: bool,
+@@ -4,7 +4,7 @@ use std::str::FromStr;
+ 
+ use crate::services::skill::SkillStore;
+ 
+-/// 「启用到了哪些应用」的一组开关（Claude Desktop、OpenClaw 不参与）。
++/// 「启用到了哪些应用」的一组开关（Claude Desktop 不参与）。
+ ///
+ /// MCP 和 Skill 各生成一个同样的结构体；分成两个具名类型只是为了让 serde 的
+ /// 报错（`expected struct McpApps`）保持原样。
+@@ -41,6 +41,9 @@ macro_rules! app_flags {
+             pub grokbuild: bool,
+             #[serde(default)]
+             pub opencode: bool,
++            /// 本补丁层新增：OpenClaw 原生 MCP 支持（openclaw.json 顶层 mcp.servers）。
++            #[serde(default)]
++            pub openclaw: bool,
+             #[serde(default)]
+             pub hermes: bool,
+             #[serde(default)]
+@@ -51,7 +54,7 @@ macro_rules! app_flags {
+ 
+         impl $name {
+             /// [`Self::enabled_apps`] 的顺序：同步、移除都按它走，不要随意调整
+-            const ORDER: [AppType; 17] = [
++            const ORDER: [AppType; 18] = [
+                 AppType::Claude,
+                 AppType::Codex,
+                 AppType::Gemini,
+@@ -69,6 +72,7 @@ macro_rules! app_flags {
+                 AppType::Omp,
+                 AppType::ZCode,
+                 AppType::Qoder,
++                AppType::OpenClaw,
+             ];
+ 
+             fn slot(&mut self, app: &AppType) -> Option<&mut bool> {
+@@ -78,6 +82,7 @@ macro_rules! app_flags {
+                     AppType::Gemini => Some(&mut self.gemini),
+                     AppType::GrokBuild => Some(&mut self.grokbuild),
+                     AppType::OpenCode => Some(&mut self.opencode),
++                    AppType::OpenClaw => Some(&mut self.openclaw),
+                     AppType::Hermes => Some(&mut self.hermes),
+                     AppType::Mcode => Some(&mut self.mcode),
+                     AppType::Kimi => Some(&mut self.kimi),
+@@ -90,7 +95,7 @@ macro_rules! app_flags {
+                     AppType::Codebuddy => Some(&mut self.codebuddy),
+                     AppType::ZCode => Some(&mut self.zcode),
+                     AppType::Qoder => Some(&mut self.qoder),
+-                    AppType::OpenClaw | AppType::ClaudeDesktop => None,
++                    AppType::ClaudeDesktop => None,
+                 }
+             }
+ 
+@@ -100,13 +105,12 @@ macro_rules! app_flags {
+                 self.clone().slot(app).is_some_and(|enabled| *enabled)
+             }
+ 
+-            /// 设置指定应用的启用状态（Claude Desktop、OpenClaw 忽略）
++            /// 设置指定应用的启用状态（Claude Desktop 忽略）
+             pub fn set_enabled_for(&mut self, app: &AppType, enabled: bool) {
+                 if let Some(slot) = self.slot(app) {
+                     *slot = enabled;
+                 }
+             }
+-
+             /// 获取所有启用的应用列表
+             pub fn enabled_apps(&self) -> Vec<AppType> {
+                 Self::ORDER
+diff --git a/src-tauri/src/codebuddy_config.rs b/src-tauri/src/codebuddy_config.rs
+index f10531f..fbf6fb0 100644
+--- a/src-tauri/src/codebuddy_config.rs
++++ b/src-tauri/src/codebuddy_config.rs
+@@ -104,6 +104,11 @@ fn providers_in(value: &Value) -> Result<IndexMap<String, Value>, AppError> {
+     Ok(providers)
  }
  
- impl McpApps {
-@@ -34,7 +38,7 @@ impl McpApps {
-             AppType::Gemini => self.gemini,
-             AppType::GrokBuild => self.grokbuild,
-             AppType::OpenCode => self.opencode,
--            AppType::OpenClaw => false, // OpenClaw doesn't support MCP
-+            AppType::OpenClaw => self.openclaw, // 本补丁层：OpenClaw 4.x 原生 MCP 支持
-             AppType::Hermes => self.hermes,
-             AppType::Mcode => self.mcode,
-             AppType::Pi => self.pi,
-@@ -50,7 +54,7 @@ impl McpApps {
-             AppType::Gemini => self.gemini = enabled,
-             AppType::GrokBuild => self.grokbuild = enabled,
-             AppType::OpenCode => self.opencode = enabled,
--            AppType::OpenClaw => {} // OpenClaw doesn't support MCP, ignore
-+            AppType::OpenClaw => self.openclaw = enabled, // 本补丁层：OpenClaw 4.x 原生 MCP
-             AppType::Hermes => self.hermes = enabled,
-             AppType::Mcode => self.mcode = enabled,
-             AppType::Pi => self.pi = enabled,
-@@ -85,6 +89,9 @@ impl McpApps {
-         if self.pi {
-             apps.push(AppType::Pi);
++/// 远端复用：从 models.json 文档读出模型条目（纯函数）。
++pub(crate) fn providers_from_document(value: &Value) -> IndexMap<String, Value> {
++    providers_in(value).unwrap_or_default()
++}
++
+ /// User-level custom models, keyed by model id.
+ pub(crate) fn get_providers() -> Result<IndexMap<String, Value>, AppError> {
+     let document = read_document(&config_path())?;
+@@ -199,6 +204,16 @@ fn selected_model(settings: &Path) -> Option<String> {
+         .map(str::to_string)
+ }
+ 
++/// settings.json 文本里的默认模型（远端复用）。
++fn selected_model_from_text(text: &str) -> Option<String> {
++    let document = JsoncDocument::parse(text.trim_start_matches('\u{feff}')).ok()?;
++    document
++        .value()
++        .get("model")
++        .and_then(Value::as_str)
++        .map(str::to_string)
++}
++
+ fn write_entry(
+     path: &Path,
+     settings: &Path,
+@@ -209,7 +224,44 @@ fn write_entry(
+     let _guard = MODELS_LOCK
+         .lock()
+         .map_err(|_| AppError::Message("CodeBuddy models.json lock poisoned".into()))?;
+-    let mut document = read_document(path)?;
++    let source = apply_provider_text(
++        &read_text(path)?,
++        &read_text(settings)?,
++        id,
++        entry,
++        create_only,
++    )?;
++    let Some(source) = source else {
++        return Ok(());
++    };
++    if let Some(parent) = path.parent() {
++        fs::create_dir_all(parent).map_err(|error| AppError::io(parent, error))?;
++    }
++    atomic_write_private(path, source.as_bytes())
++}
++
++/// 远端复用：在 models.json 文本上写入/移除一条模型（纯函数）。
++/// 返回 Some(新文本)；没有变化时返回 None。
++pub(crate) fn apply_provider_text(
++    models_text: &str,
++    settings_text: &str,
++    id: &str,
++    entry: Option<Value>,
++    create_only: bool,
++) -> Result<Option<String>, AppError> {
++    let source = models_text.trim_start_matches('\u{feff}');
++    let mut document = if source.trim().is_empty() {
++        JsoncDocument::parse("{}")?
++    } else {
++        serde_json::from_str::<Value>(source).map_err(|_| {
++            AppError::Config(
++                "CodeBuddy models.json is not valid JSON (comments and trailing commas are not supported)"
++                    .into(),
++            )
++        })?;
++        JsoncDocument::parse(source)
++            .map_err(|_| AppError::Config("Invalid CodeBuddy models.json".into()))?
++    };
+     let mut desired = document.value().clone();
+     let mut models = models_of(&desired)?;
+     let position = models
+@@ -244,10 +296,10 @@ fn write_entry(
          }
-+        if self.openclaw {
-+            apps.push(AppType::OpenClaw);
-+        }
-         apps
+         None => {
+             let Some(index) = position else {
+-                return Ok(());
++                return Ok(None);
+             };
+             // CodeBuddy lists custom models as `custom-local:<id>` and accepts either form.
+-            let selected = selected_model(settings);
++            let selected = selected_model_from_text(settings_text);
+             let selected = selected
+                 .as_deref()
+                 .map(|model| model.strip_prefix(CUSTOM_MODEL_PREFIX).unwrap_or(model));
+@@ -264,14 +316,10 @@ fn write_entry(
+         .as_object_mut()
+         .expect("JsoncDocument root is an object")
+         .insert("models".into(), Value::Array(models));
+-    if !document.apply(&desired)? && path.exists() {
+-        return Ok(());
+-    }
+-    let source = document.validated_source()?;
+-    if let Some(parent) = path.parent() {
+-        fs::create_dir_all(parent).map_err(|error| AppError::io(parent, error))?;
++    if !document.apply(&desired)? {
++        return Ok(None);
      }
- 
-@@ -98,6 +105,7 @@ impl McpApps {
-             && !self.hermes
-             && !self.mcode
-             && !self.pi
-+            && !self.openclaw
-     }
+-    atomic_write_private(path, source.as_bytes())
++    Ok(Some(document.validated_source()?))
  }
  
+ pub(crate) fn set_provider(id: &str, config: Value) -> Result<(), AppError> {
+diff --git a/src-tauri/src/commands/config.rs b/src-tauri/src/commands/config.rs
+index 121439d..c39dbb5 100644
+--- a/src-tauri/src/commands/config.rs
++++ b/src-tauri/src/commands/config.rs
+@@ -174,7 +174,7 @@ pub async fn get_config_dir(app: String) -> Result<String, String> {
+ }
+ 
+ /// 每个应用的配置目录：设置页显示的路径和「打开文件夹」打开的是同一个。
+-fn app_config_dir(app: &str) -> Result<std::path::PathBuf, String> {
++pub(crate) fn app_config_dir(app: &str) -> Result<std::path::PathBuf, String> {
+     let dir = match AppType::from_str(app)? {
+         AppType::Claude => config::get_claude_config_dir(),
+         AppType::ClaudeDesktop => crate::claude_desktop_config::get_config_library_path()?,
 diff --git a/src-tauri/src/commands/failover.rs b/src-tauri/src/commands/failover.rs
-index d98aeb70..4af630d4 100644
+index 956e631..909a7be 100644
 --- a/src-tauri/src/commands/failover.rs
 +++ b/src-tauri/src/commands/failover.rs
-@@ -292,6 +292,8 @@ pub async fn set_auto_failover_enabled(
-         .map_err(|e| e.to_string())?;
+@@ -341,6 +341,8 @@ pub async fn set_auto_failover_enabled(
+     drop(guard);
  
      if enabled {
 +        // 后端同步记录最近活跃 app（悬浮球跟随靠它）
@@ -63,40 +207,49 @@ index d98aeb70..4af630d4 100644
          let event_data = serde_json::json!({
              "appType": app_type,
 diff --git a/src-tauri/src/commands/mod.rs b/src-tauri/src/commands/mod.rs
-index b289bf7c..85968d38 100644
+index b4c5bb1..7fc67dd 100644
 --- a/src-tauri/src/commands/mod.rs
 +++ b/src-tauri/src/commands/mod.rs
-@@ -21,7 +21,7 @@ mod pi;
- mod plugin;
+@@ -5,7 +5,7 @@ mod claude_account;
+ mod codebuddy_account;
+ mod codex_oauth;
+ mod coding_plan;
+-mod config;
++pub(crate) mod config;
+ mod copilot;
+ mod copilot_vscode;
+ mod custom_icon;
+@@ -28,7 +28,7 @@ mod plugin;
+ mod plugin_manager;
  mod profile;
  mod prompt;
 -mod provider;
 +pub(crate) mod provider;
  mod proxy;
- mod session_manager;
- mod settings;
+ mod qoder;
+ mod qoder_auth;
 diff --git a/src-tauri/src/commands/profile.rs b/src-tauri/src/commands/profile.rs
-index 2e8bc896..3ab725f0 100644
+index 1b33bef..40c71ef 100644
 --- a/src-tauri/src/commands/profile.rs
 +++ b/src-tauri/src/commands/profile.rs
-@@ -87,6 +87,9 @@ pub fn emit_profile_apply_events(
+@@ -85,6 +85,9 @@ pub fn emit_profile_apply_events(
              "autoFailoverEnabled": auto_failover_enabled,
              "providerId": provider_id,
          });
 +        // 后端同步记录最近活跃 app：悬浮球跟随靠它（球收不到跨窗口事件，
 +        // 靠 1s 轮询读 backend 的 last_app）
-+        crate::floating::record_active_app_sync(&app, app_str);
++        crate::floating::record_active_app_sync(&app, app_type.as_str());
          if let Err(e) = app.emit("provider-switched", event_data) {
              log::error!("发射 provider-switched 事件失败: {e}");
          }
 diff --git a/src-tauri/src/commands/provider.rs b/src-tauri/src/commands/provider.rs
-index f2954003..4b3cd43b 100644
+index 5a5c4bf..769e733 100644
 --- a/src-tauri/src/commands/provider.rs
 +++ b/src-tauri/src/commands/provider.rs
-@@ -188,6 +188,11 @@ pub async fn switch_provider(
-             .await;
-         }
-     }
+@@ -265,6 +265,11 @@ pub async fn switch_provider(
+     })
+     .await
+     .map_err(|e| format!("供应商切换任务执行失败: {e}"))??;
 +    // 主窗口手动切换不经过 failover / profile / 托盘路径（那些各有 provider-switched
 +    // 事件），悬浮窗面板/小球靠事件驱动刷新，这里补一个悬浮窗专用事件让面板重新读缓存。
 +    // 用量查询由主窗口自身（useUsageQuery 因 providerId 变化自动发起）完成，悬浮窗不查 API。
@@ -105,14 +258,14 @@ index f2954003..4b3cd43b 100644
      Ok(result)
  }
  
-@@ -530,12 +535,16 @@ pub async fn queryProviderUsage(
+@@ -596,12 +601,16 @@ pub async fn queryProviderUsage(
      //      不写失败快照、不 emit：保留上一份托盘快照，与前端 react-query reject
      //      保留上次 data 的语义一致；否则失败快照会经 useUsageCacheBridge 盲写
      //      回 query 缓存，抹掉 reject 本该保留的旧值。
 +    // 本机路径：从 SQLite 读该 provider 再交给共用分派逻辑（与远端 SSOT 路径共用）。
 +    let providers = state
 +        .db
-+        .get_all_providers(app_type.as_str())
++        .get_all_providers(&app_type)
 +        .map_err(|e| format!("Failed to get providers: {e}"))?;
      let inner = query_provider_usage_inner(
 -        &state,
@@ -124,7 +277,7 @@ index f2954003..4b3cd43b 100644
      )
      .await;
      if let Ok(snapshot) = &inner {
-@@ -600,19 +609,16 @@ fn resolve_coding_plan_credentials(
+@@ -666,21 +675,16 @@ fn resolve_coding_plan_credentials(
      }
  }
  
@@ -143,25 +296,27 @@ index f2954003..4b3cd43b 100644
 -    // 从数据库读取供应商信息，检查特殊模板类型
 -    let providers = state
 -        .db
--        .get_all_providers(app_type.as_str())
+-        .get_provider_rows(&app_type)
 -        .map_err(|e| format!("Failed to get providers: {e}"))?;
--    let provider = providers.get(provider_id);
+-    let provider = providers
+-        .get(provider_id)
+-        .map_err(|e| format!("Failed to get providers: {e}"))?;
      let usage_script = provider
          .and_then(|p| p.meta.as_ref())
          .and_then(|m| m.usage_script.as_ref());
-@@ -817,11 +823,26 @@ async fn query_provider_usage_inner(
+@@ -916,7 +920,24 @@ async fn query_provider_usage_inner(
      }
  
      // ── 通用 JS 脚本路径 ──
--    ProviderService::query_usage(state, app_type, provider_id)
+-    Ok(ProviderService::query_usage(state, app_type, provider_id).await?)
 +    let Some(provider) = provider else {
 +        return Err("供应商不存在".to_string());
 +    };
 +    crate::services::provider::usage::execute_usage_for_provider(provider, &app_type)
-         .await
-         .map_err(|e| e.to_string())
- }
- 
++        .await
++        .map_err(|e| e.to_string())
++}
++
 +/// 本补丁层：按调用方提供的 provider 查询用量（不读数据库）。
 +/// 远端场景 provider 来自远端 SSOT，与本机共用同一份分派逻辑。
 +#[allow(clippy::too_many_arguments)]
@@ -172,16 +327,14 @@ index f2954003..4b3cd43b 100644
 +    app_type: AppType,
 +) -> Result<crate::provider::UsageResult, String> {
 +    query_provider_usage_inner(copilot_state, xai_state, app_type, provider).await
-+}
-+
+ }
+ 
  #[allow(non_snake_case)]
- #[allow(clippy::too_many_arguments)]
- #[tauri::command]
 diff --git a/src-tauri/src/commands/proxy.rs b/src-tauri/src/commands/proxy.rs
-index e0ae42ed..15dfed73 100644
+index df4e78f..c82eefd 100644
 --- a/src-tauri/src/commands/proxy.rs
 +++ b/src-tauri/src/commands/proxy.rs
-@@ -40,6 +40,13 @@ pub async fn stop_proxy_server(state: tauri::State<'_, AppState>) -> Result<(),
+@@ -51,6 +51,13 @@ pub async fn stop_proxy_server(state: tauri::State<'_, AppState>) -> Result<(),
              "仍有应用处于代理接管状态，请先在设置中关闭对应应用接管后再停止本地路由。".to_string(),
          );
      }
@@ -196,13 +349,13 @@ index e0ae42ed..15dfed73 100644
      state.proxy_service.stop().await
  }
 diff --git a/src-tauri/src/commands/settings.rs b/src-tauri/src/commands/settings.rs
-index 6adfbfcc..baf95747 100644
+index a19ea70..e20f703 100644
 --- a/src-tauri/src/commands/settings.rs
 +++ b/src-tauri/src/commands/settings.rs
-@@ -48,6 +48,19 @@ fn merge_settings_for_save(
-     // 开关）后、前端 query 缓存刷新前的一次全量保存会把旧 marker 重放回来，
-     // 重新开启时被"复活"的标记挡住而漏迁。
-     incoming.local_migrations = existing.local_migrations.clone();
+@@ -63,6 +63,19 @@ fn merge_settings_for_save(
+     incoming.proxy_client_host = existing.proxy_client_host.clone();
+     // 轻量模式状态只由进入 / 退出轻量模式时写，前端缓存里的值总是旧的。
+     incoming.lightweight_mode = existing.lightweight_mode;
 +    // floating_locked 由设置页「固定当前位置」开关管理；若某些保存路径未携带该字段
 +    // （None，如旧版前端），保留现有值避免被清掉。
 +    if incoming.floating_locked.is_none() {
@@ -219,15 +372,7 @@ index 6adfbfcc..baf95747 100644
      incoming
  }
  
-@@ -60,6 +73,7 @@ pub async fn get_settings() -> Result<crate::settings::AppSettings, String> {
- /// 保存设置
- #[tauri::command]
- pub async fn save_settings(
-+    app: tauri::AppHandle,
-     state: tauri::State<'_, crate::store::AppState>,
-     settings: crate::settings::AppSettings,
- ) -> Result<bool, String> {
-@@ -68,8 +82,21 @@ pub async fn save_settings(
+@@ -99,6 +112,10 @@ pub async fn save_settings(
      let unify_codex_changed =
          merged.unify_codex_session_history != existing.unify_codex_session_history;
      let unify_codex_enabled = merged.unify_codex_session_history;
@@ -235,7 +380,12 @@ index 6adfbfcc..baf95747 100644
 +    let floating_enabled = merged.enable_floating_window;
 +    let auto_collapse_changed = merged.floating_auto_collapse != existing.floating_auto_collapse;
 +    let auto_collapse_disabled = !merged.floating_auto_collapse.unwrap_or(false);
-     crate::settings::update_settings(merged).map_err(|e| e.to_string())?;
+     // 经典子 agent 开关、聚合子 agent 模型/强度和聚合自动审批模型都只影响 Stack 模式下
+     // 写给 Codex 的内容。
+     let stack_settings_changed = merged.codex_stack_classic_tools
+@@ -203,6 +220,15 @@ pub async fn save_settings(
+         }
+     }
  
 +    // 悬浮窗开关变更时创建/销毁悬浮球窗口（仅当用户显式切换才动作）
 +    if floating_changed {
@@ -250,10 +400,10 @@ index 6adfbfcc..baf95747 100644
      // 不必等下一次切换才生效。
      if unify_codex_changed {
 diff --git a/src-tauri/src/commands/workspace.rs b/src-tauri/src/commands/workspace.rs
-index 172deceb..18bbce7d 100644
+index db7f3c0..58b2858 100644
 --- a/src-tauri/src/commands/workspace.rs
 +++ b/src-tauri/src/commands/workspace.rs
-@@ -19,7 +19,7 @@ const ALLOWED_FILES: &[&str] = &[
+@@ -18,7 +18,7 @@ const ALLOWED_FILES: &[&str] = &[
      "BOOT.md",
  ];
  
@@ -262,7 +412,7 @@ index 172deceb..18bbce7d 100644
      if !ALLOWED_FILES.contains(&filename) {
          return Err(format!(
              "Invalid workspace filename: {filename}. Allowed: {}",
-@@ -34,7 +34,7 @@ fn validate_filename(filename: &str) -> Result<(), String> {
+@@ -33,7 +33,7 @@ fn validate_filename(filename: &str) -> Result<(), String> {
  static DAILY_MEMORY_RE: LazyLock<Regex> =
      LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}\.md$").unwrap());
  
@@ -271,7 +421,7 @@ index 172deceb..18bbce7d 100644
      if !DAILY_MEMORY_RE.is_match(filename) {
          return Err(format!(
              "Invalid daily memory filename: {filename}. Expected: YYYY-MM-DD.md"
-@@ -53,6 +53,24 @@ pub struct DailyMemoryFileInfo {
+@@ -52,6 +52,24 @@ pub struct DailyMemoryFileInfo {
      pub preview: String,
  }
  
@@ -296,7 +446,7 @@ index 172deceb..18bbce7d 100644
  // --- Daily memory commands ---
  
  /// List all daily memory files under `workspace/memory/`.
-@@ -83,29 +101,14 @@ pub async fn list_daily_memory_files() -> Result<Vec<DailyMemoryFileInfo>, Strin
+@@ -82,29 +100,14 @@ pub async fn list_daily_memory_files() -> Result<Vec<DailyMemoryFileInfo>, Strin
              continue;
          }
  
@@ -328,7 +478,7 @@ index 172deceb..18bbce7d 100644
      }
  
      // Sort by filename descending (newest date first, YYYY-MM-DD.md)
-@@ -185,6 +188,60 @@ pub struct DailyMemorySearchResult {
+@@ -184,6 +187,60 @@ pub struct DailyMemorySearchResult {
      pub match_count: usize,
  }
  
@@ -389,7 +539,7 @@ index 172deceb..18bbce7d 100644
  /// Full-text search across all daily memory files.
  ///
  /// Performs case-insensitive search on both the date field and file content.
-@@ -216,66 +273,22 @@ pub async fn search_daily_memory_files(
+@@ -215,66 +272,22 @@ pub async fn search_daily_memory_files(
              _ => continue,
          };
  
@@ -465,10 +615,10 @@ index 172deceb..18bbce7d 100644
  
      // Sort by filename descending (newest date first)
 diff --git a/src-tauri/src/config.rs b/src-tauri/src/config.rs
-index 4a6f773f..d323f55c 100644
+index 1d6932a..310c855 100644
 --- a/src-tauri/src/config.rs
 +++ b/src-tauri/src/config.rs
-@@ -394,7 +394,7 @@ pub fn read_json_file<T: for<'a> Deserialize<'a>>(path: &Path) -> Result<T, AppE
+@@ -373,7 +373,7 @@ pub fn read_json_file<T: for<'a> Deserialize<'a>>(path: &Path) -> Result<T, AppE
  }
  
  /// 递归排序 JSON 对象的键（按字母顺序），确保序列化输出是确定性的
@@ -477,20 +627,62 @@ index 4a6f773f..d323f55c 100644
      match value {
          Value::Object(map) => {
              let mut sorted_map = Map::new();
+diff --git a/src-tauri/src/copilot_config.rs b/src-tauri/src/copilot_config.rs
+index 1b96997..17ff6dd 100644
+--- a/src-tauri/src/copilot_config.rs
++++ b/src-tauri/src/copilot_config.rs
+@@ -986,6 +986,36 @@ fn check_default(
+     ))
+ }
+ 
++/// 远端复用：读 providers.json 文档里的供应商卡片（纯函数）。
++pub(crate) fn providers_in_document(document: &Value) -> IndexMap<String, Value> {
++    providers_in(document)
++}
++
++/// 远端复用：settings.json 文本里的默认模型（纯函数）。
++pub(crate) fn selected_model_in_text(text: &str) -> Option<String> {
++    if text.trim().is_empty() {
++        return None;
++    }
++    serde_json::from_str::<Value>(text)
++        .ok()?
++        .get("model")
++        .and_then(Value::as_str)
++        .map(str::trim)
++        .filter(|model| !model.is_empty())
++        .map(str::to_string)
++}
++
++/// 远端复用：在 providers.json 文档上写入一家（纯函数）。
++pub(crate) fn apply_provider_document(
++    before: &Value,
++    id: &str,
++    settings: Option<&Value>,
++    selected: Option<&str>,
++) -> Result<Value, AppError> {
++    check_default(selected, before, id, settings)?;
++    apply_provider(before, id, settings, false)
++}
++
+ /// 只改这一家：供应商条目原位替换（新建追加到末尾），它的模型整体替换、放回原先第一个
+ /// 模型的位置；`settings` 为 `None` 时删掉这家和它的模型。其余条目、顶层键、顺序不动。
+ /// 结果按 Copilot 的规则校验整份文档，不过就报错。
 diff --git a/src-tauri/src/deeplink/mcp.rs b/src-tauri/src/deeplink/mcp.rs
-index 2b1005a8..dfc0952d 100644
+index 4264e56..22eb844 100644
 --- a/src-tauri/src/deeplink/mcp.rs
 +++ b/src-tauri/src/deeplink/mcp.rs
-@@ -161,6 +161,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
-         hermes: false,
-         mcode: false,
-         pi: false,
-+        openclaw: false,
-     };
+@@ -336,7 +336,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
+         omp: false,
+         zcode: false,
+         qoder: false,
+-    };
++        openclaw: false,    };
  
      for app in apps_str.split(',') {
-@@ -170,10 +171,8 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
-             "gemini" => apps.gemini = true,
+         match app.trim() {
+@@ -346,10 +346,8 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
+             "agy" => apps.agy = true,
              "grokbuild" | "grok" => apps.grokbuild = true,
              "opencode" => apps.opencode = true,
 -            "openclaw" => {
@@ -501,17 +693,163 @@ index 2b1005a8..dfc0952d 100644
 +            "openclaw" => apps.openclaw = true,
              "hermes" => apps.hermes = true,
              "mcode" => apps.mcode = true,
-             "pi" => apps.pi = true,
+             "kimi" => apps.kimi = true,
+diff --git a/src-tauri/src/deeplink/tests.rs b/src-tauri/src/deeplink/tests.rs
+index a8dbb5a..bc93b72 100644
+--- a/src-tauri/src/deeplink/tests.rs
++++ b/src-tauri/src/deeplink/tests.rs
+@@ -266,7 +266,7 @@ fn parse_mcp_deeplink_and_apps_stay_in_sync_for_all_mcp_clients() {
+         checked += 1;
+     }
+     let expected_mcp_count = AppType::all()
+-        .filter(|app| !matches!(app, AppType::OpenClaw | AppType::ClaudeDesktop))
++        .filter(|app| !matches!(app, AppType::ClaudeDesktop))
+         .count();
+     assert_eq!(checked, expected_mcp_count);
+ 
+@@ -278,8 +278,8 @@ fn parse_mcp_deeplink_and_apps_stay_in_sync_for_all_mcp_clients() {
+     let parsed = parse_mcp_apps(multi.apps.as_deref().unwrap()).unwrap();
+     assert!(parsed.claude && parsed.grokbuild && parsed.workbuddy && !parsed.codex);
+ 
+-    // OpenClaw 不支持 MCP：解析放行但单独使用时无有效目标
+-    assert!(parse_mcp_apps("openclaw").is_err());
++    // 本补丁层为 OpenClaw 增加了原生 MCP 支持
++    assert!(parse_mcp_apps("openclaw").unwrap().openclaw);
+ 
+     for bad in ["invalid", "agy,invalid"] {
+         assert!(
+diff --git a/src-tauri/src/dsh_config.rs b/src-tauri/src/dsh_config.rs
+index d8682aa..cdb17ee 100644
+--- a/src-tauri/src/dsh_config.rs
++++ b/src-tauri/src/dsh_config.rs
+@@ -680,15 +680,23 @@ pub(crate) fn get_providers() -> Result<IndexMap<String, Value>, AppError> {
+ 
+ /// An `llm-pi-ai` config in the home patch is applied after every profile, so providers CC Switch
+ /// writes into the profiles would never take effect.
++/// 远端复用：home 级补丁是否覆盖了 llm-pi-ai（纯函数）。
++pub(crate) fn home_patch_shadows_providers(text: &str) -> Result<bool, AppError> {
++    if text.trim().is_empty() {
++        return Ok(false);
++    }
++    Ok(entries(text)?
++        .iter()
++        .any(|entry| entry["id"].as_str() == Some("llm-pi-ai") && !entry["config"].is_null()))
++}
++
+ fn ensure_providers_not_shadowed(home: &Path) -> Result<(), AppError> {
+     let text = read_text(home)?;
+     if text.trim().is_empty() {
+         return Ok(());
+     }
+-    let shadowed = entries(&text)
+-        .map_err(|error| with_profile_path(home, error))?
+-        .iter()
+-        .any(|entry| entry["id"].as_str() == Some("llm-pi-ai") && !entry["config"].is_null());
++    let shadowed = home_patch_shadows_providers(&text)
++        .map_err(|error| with_profile_path(home, error))?;
+     if shadowed {
+         let path = home.display();
+         return Err(AppError::localized(
+@@ -706,6 +714,23 @@ fn get_providers_from(
+ ) -> Result<IndexMap<String, Value>, AppError> {
+     let entry = provider_entry(&read_text(path)?)?;
+     let credentials = credential_document(credentials_path)?;
++    providers_from_entry(&entry, &credentials)
++}
++
++/// 远端复用：从 profile 文本与 credentials 文本读出供应商（纯函数）。
++pub(crate) fn providers_from_text(
++    profile_text: &str,
++    credentials_text: &str,
++) -> Result<IndexMap<String, Value>, AppError> {
++    let entry = provider_entry(profile_text)?;
++    let credentials = credential_document_from(credentials_text)?;
++    providers_from_entry(&entry, &credentials)
++}
++
++fn providers_from_entry(
++    entry: &Yaml,
++    credentials: &Yaml,
++) -> Result<IndexMap<String, Value>, AppError> {
+     let mut result = IndexMap::new();
+     for (key, native) in entry["config"]["providers"].as_mapping().unwrap() {
+         let id = key
+@@ -842,7 +867,7 @@ pub(crate) fn validate_provider(id: &str, config: &Value) -> Result<(), AppError
+     Ok(())
+ }
+ 
+-fn update_provider(
++pub(crate) fn update_provider(
+     text: &str,
+     id: &str,
+     config: Option<Value>,
+@@ -880,6 +905,16 @@ fn restore_headless_credentials(
+     text: &str,
+     native: &Value,
+     credentials_text: &str,
++) -> Result<String, AppError> {
++    restore_headless_credentials_named(&profile_name(path), text, native, credentials_text)
++}
++
++/// 远端复用：按 profile 名恢复 headless 的凭证存储行（纯函数）。
++pub(crate) fn restore_headless_credentials_named(
++    profile: &str,
++    text: &str,
++    native: &Value,
++    credentials_text: &str,
+ ) -> Result<String, AppError> {
+     let stored = native
+         .get("apiKeyEnv")
+@@ -888,7 +923,7 @@ fn restore_headless_credentials(
+             credential_document_from(credentials_text)
+                 .is_ok_and(|credentials| credentials["refs"][reference].is_string())
+         });
+-    if profile_name(path) != "headless"
++    if profile != "headless"
+         || !stored
+         || entries(text)?
+             .iter()
+@@ -1302,7 +1337,7 @@ fn normalize_reasoning_efforts(value: &Value) -> Option<Value> {
+ 
+ /// The native `llm-pi-ai` provider node for an editor config, and the credentials text with a new
+ /// key stored under CC Switch's reference (unchanged when the key is unchanged).
+-fn native_provider(
++pub(crate) fn native_provider(
+     id: &str,
+     config: &Value,
+     credentials_text: &str,
+@@ -1597,6 +1632,19 @@ fn insert_mcp_entry(text: &str, entry: &Yaml) -> Result<String, AppError> {
+     replace_patch(text, &parsed, None, Some(patch))
+ }
+ 
++/// 远端复用：校验并编辑一个 profile 文本里的 MCP 条目（纯函数）。
++pub(crate) fn mcp_edit_text(text: &str, id: &str, spec: Option<&Value>) -> Result<String, AppError> {
++    if let Some(spec) = spec {
++        validate_mcp_spec(id, spec)?;
++    }
++    mcp_edit(text, id, spec)
++}
++
++/// 远端复用：读一个 profile 文本里的 MCP 插件条目（纯函数）。
++pub(crate) fn mcp_entries_text(text: &str) -> Result<Vec<Yaml>, AppError> {
++    mcp_entries_from(text)
++}
++
+ /// One profile's text with MCP server `id` added, replaced or (when `spec` is `None`) removed.
+ fn mcp_edit(text: &str, id: &str, spec: Option<&Value>) -> Result<String, AppError> {
+     {
 diff --git a/src-tauri/src/gemini_config.rs b/src-tauri/src/gemini_config.rs
-index 46a6a747..ec0f0b2e 100644
+index 01b0ea4..8365f6c 100644
 --- a/src-tauri/src/gemini_config.rs
 +++ b/src-tauri/src/gemini_config.rs
-@@ -49,6 +49,20 @@ pub fn parse_env_file(content: &str) -> HashMap<String, String> {
+@@ -51,9 +51,21 @@ pub fn parse_env_file(content: &str) -> HashMap<String, String> {
      map
  }
  
+-/// The value dotenv reads from the text after `=`: an unquoted value ends at `#`, and a value in
+-/// `"`, `'` or `` ` `` loses the quotes (a comment may follow it).
 +/// 把键值对序列化成 `.env` 文本（按键排序保证输出稳定）。
-+///
+ ///
 +/// 本补丁层新增：远端 gemini 切换要把 provider settings 写成远端 `.env`，
 +/// 官方 v4.0.4 只保留了 `parse_env_file` / `write_gemini_env_text_atomic`，
 +/// 没有「HashMap → 文本」这一步。逻辑照官方旧版同名字符串，保证与本机一致。
@@ -524,14 +862,15 @@ index 46a6a747..ec0f0b2e 100644
 +        .join("\n")
 +}
 +
- /// 严格解析 .env 文件内容，返回详细的错误信息
- ///
- /// 与 `parse_env_file` 不同，此函数在遇到无效行时会返回错误，
++/// The value dotenv reads from the text after `=`: an unquoted value ends at `#`, and a value in///
+ /// CC Switch writes values back as `KEY=value`, so a quoted value that dotenv would read
+ /// differently without its quotes stays as written.
+ fn env_value(raw: &str) -> &str {
 diff --git a/src-tauri/src/hermes_config.rs b/src-tauri/src/hermes_config.rs
-index b906da5a..1be3d750 100644
+index 0b48e86..59dee45 100644
 --- a/src-tauri/src/hermes_config.rs
 +++ b/src-tauri/src/hermes_config.rs
-@@ -535,7 +535,7 @@ fn models_dict_to_array(dict: serde_json::Map<String, serde_json::Value>) -> ser
+@@ -544,7 +544,7 @@ fn models_dict_to_array(dict: serde_json::Map<String, serde_json::Value>) -> ser
  /// every `set_provider` call so stored data heals on the next activation;
  /// unknown keys pass through untouched to keep forward-compat with new
  /// Hermes fields (e.g. `request_timeout_seconds`).
@@ -540,7 +879,7 @@ index b906da5a..1be3d750 100644
      const KEY_ALIASES: &[(&str, &str)] = &[
          ("baseUrl", "base_url"),
          ("apiKey", "api_key"),
-@@ -566,7 +566,7 @@ fn sanitize_hermes_provider_keys(config: &mut serde_json::Value) {
+@@ -575,7 +575,7 @@ fn sanitize_hermes_provider_keys(config: &mut serde_json::Value) {
  
  /// If `config.models` is a JSON array, convert it in-place to the dict shape.
  /// No-op when `models` is absent or already a dict.
@@ -549,7 +888,7 @@ index b906da5a..1be3d750 100644
      let Some(obj) = config.as_object_mut() else {
          return;
      };
-@@ -1027,7 +1027,7 @@ pub enum MemoryKind {
+@@ -1139,7 +1139,7 @@ pub enum MemoryKind {
  }
  
  impl MemoryKind {
@@ -558,7 +897,7 @@ index b906da5a..1be3d750 100644
          match self {
              Self::Memory => "MEMORY.md",
              Self::User => "USER.md",
-@@ -1111,10 +1111,14 @@ pub fn set_memory_enabled(kind: MemoryKind, enabled: bool) -> Result<HermesWrite
+@@ -1223,10 +1223,14 @@ pub fn set_memory_enabled(kind: MemoryKind, enabled: bool) -> Result<HermesWrite
  /// fields fall back to `HermesMemoryLimits::default()` rather than erroring,
  /// so an empty or partially-populated config still yields a usable UI.
  pub fn read_memory_limits() -> Result<HermesMemoryLimits, AppError> {
@@ -575,7 +914,7 @@ index b906da5a..1be3d750 100644
      };
  
      if let Some(v) = memory.get("memory_char_limit").and_then(|v| v.as_u64()) {
-@@ -1130,7 +1134,42 @@ pub fn read_memory_limits() -> Result<HermesMemoryLimits, AppError> {
+@@ -1242,7 +1246,42 @@ pub fn read_memory_limits() -> Result<HermesMemoryLimits, AppError> {
          out.user_enabled = v;
      }
  
@@ -619,31 +958,91 @@ index b906da5a..1be3d750 100644
  }
  
  // ============================================================================
+diff --git a/src-tauri/src/kimi_config.rs b/src-tauri/src/kimi_config.rs
+index a667691..9814f47 100644
+--- a/src-tauri/src/kimi_config.rs
++++ b/src-tauri/src/kimi_config.rs
+@@ -255,11 +255,25 @@ pub(crate) fn validate_provider(id: &str, config: &Value) -> Result<(), AppError
+     Ok(())
+ }
+ 
+-/// Preserve TOML comments and all tables outside the edited provider's nodes.
+-fn write(path: &Path, before: &Value, after: &Value) -> Result<(), AppError> {
+-    let text = {
+-        let original = fs::read_to_string(path).unwrap_or_default();
+-        let mut document = original
++/// 远端复用：解析 config.toml 文本（纯函数，语义同 [`read`]）。
++pub(crate) fn parse_config_text(text: &str) -> Result<Value, AppError> {
++    let value: Value = toml::from_str(text)
++        .map_err(|_| AppError::Config("Invalid Kimi Code TOML configuration".into()))?;
++    if !value.is_object()
++        || ["providers", "models"]
++            .iter()
++            .any(|key| value.get(key).is_some_and(|v| !v.is_object()))
++    {
++        return Err(AppError::Config(
++            "Kimi Code providers and models must be objects".into(),
++        ));
++    }
++    Ok(value)
++}
++
++/// 远端复用：把 before -> after 的差异渲染回原始 TOML 文本，保留注释与其他表（纯函数）。
++pub(crate) fn render_config(original: &str, before: &Value, after: &Value) -> Result<String, AppError> {
++    let mut document = original
+             .parse::<toml_edit::DocumentMut>()
+             .map_err(|_| AppError::Config("Invalid Kimi Code TOML configuration".into()))?;
+         let serialized = toml::to_string(after).map_err(|e| AppError::Config(e.to_string()))?;
+@@ -292,8 +306,13 @@ fn write(path: &Path, before: &Value, after: &Value) -> Result<(), AppError> {
+         if before.get("default_model") != after.get("default_model") {
+             document["default_model"] = next["default_model"].clone();
+         }
+-        document.to_string()
+-    };
++        Ok(document.to_string())
++}
++
++/// Preserve TOML comments and all tables outside the edited provider's nodes.
++fn write(path: &Path, before: &Value, after: &Value) -> Result<(), AppError> {
++    let original = fs::read_to_string(path).unwrap_or_default();
++    let text = render_config(&original, before, after)?;
+     atomic_write_private(path, text.as_bytes())
+ }
+ 
+@@ -306,7 +325,7 @@ fn update(path: &Path, id: &str, config: Option<Value>, create: bool) -> Result<
+     write(path, &before, &after)
+ }
+ 
+-fn apply_provider(
++pub(crate) fn apply_provider(
+     before: &Value,
+     id: &str,
+     config: Option<Value>,
 diff --git a/src-tauri/src/mcp/claude.rs b/src-tauri/src/mcp/claude.rs
-index 694772f5..073db34c 100644
+index 2efbb3f..eb57b11 100644
 --- a/src-tauri/src/mcp/claude.rs
 +++ b/src-tauri/src/mcp/claude.rs
-@@ -96,6 +96,7 @@ pub fn import_from_claude(config: &mut MultiAppConfig) -> Result<usize, AppError
-                         hermes: false,
-                         mcode: false,
-                         pi: false,
+@@ -73,6 +73,7 @@ pub fn import_from_claude(config: &mut MultiAppConfig) -> Result<usize, AppError
+                         omp: false,
+                         zcode: false,
+                         qoder: false,
 +                        openclaw: false,
                      },
                      description: None,
                      homepage: None,
 diff --git a/src-tauri/src/mcp/codex.rs b/src-tauri/src/mcp/codex.rs
-index 80d5abe8..74cfabb9 100644
+index aa028a2..22aafaa 100644
 --- a/src-tauri/src/mcp/codex.rs
 +++ b/src-tauri/src/mcp/codex.rs
-@@ -256,6 +256,7 @@ pub fn import_from_codex(config: &mut MultiAppConfig) -> Result<usize, AppError>
-                             hermes: false,
-                             mcode: false,
-                             pi: false,
+@@ -242,6 +242,7 @@ pub fn import_from_codex(config: &mut MultiAppConfig) -> Result<usize, AppError>
+                             omp: false,
+                             zcode: false,
+                             qoder: false,
 +                            openclaw: false,
                          },
                          description: None,
                          homepage: None,
-@@ -648,7 +649,7 @@ fn spec_transport_type(spec: &Value) -> &str {
+@@ -558,7 +559,7 @@ fn json_server_to_codex_toml_table(spec: &Value) -> Result<toml_edit::Table, App
  /// 写出 `type = "stdio"` 会被 Codex 0.158+ 的配置校验当作未知字段告警
  /// （`unknown configuration field mcp_servers.<id>.type`）。DB 中仍保留 `type`
  /// 以便在各客户端之间共享同一份 server 规范。
@@ -653,22 +1052,22 @@ index 80d5abe8..74cfabb9 100644
  
      let mut t = Table::new();
 diff --git a/src-tauri/src/mcp/gemini.rs b/src-tauri/src/mcp/gemini.rs
-index 002b1f1a..60d2fa3c 100644
+index 6068fdf..b9c1043 100644
 --- a/src-tauri/src/mcp/gemini.rs
 +++ b/src-tauri/src/mcp/gemini.rs
-@@ -92,6 +92,7 @@ pub fn import_from_gemini(config: &mut MultiAppConfig) -> Result<usize, AppError
-                         hermes: false,
-                         mcode: false,
-                         pi: false,
+@@ -69,6 +69,7 @@ pub fn import_from_gemini(config: &mut MultiAppConfig) -> Result<usize, AppError
+                         omp: false,
+                         zcode: false,
+                         qoder: false,
 +                        openclaw: false,
                      },
                      description: None,
                      homepage: None,
 diff --git a/src-tauri/src/mcp/hermes.rs b/src-tauri/src/mcp/hermes.rs
-index 64508919..9ac24864 100644
+index b40e8fb..77cc445 100644
 --- a/src-tauri/src/mcp/hermes.rs
 +++ b/src-tauri/src/mcp/hermes.rs
-@@ -58,7 +58,7 @@ fn should_sync_hermes_mcp() -> bool {
+@@ -60,7 +60,7 @@ fn should_sync_hermes_mcp() -> bool {
  /// - `stdio`: output `command`, `args`, `env` (strip `type` field)
  /// - `sse`/`http`: output `url`, `headers` (strip `type` field)
  /// - Always add `enabled: true`
@@ -677,7 +1076,7 @@ index 64508919..9ac24864 100644
      let obj = spec
          .as_object()
          .ok_or_else(|| AppError::McpValidation("MCP spec must be a JSON object".into()))?;
-@@ -206,7 +206,7 @@ pub fn sync_single_server_to_hermes(
+@@ -226,7 +226,7 @@ fn merge_into_existing_entry(existing: &Value, hermes_spec: &Value, server_spec:
  /// Core fields (command, args, env, url, headers) come from `new_spec`.
  /// Hermes-specific fields (enabled, tools, sampling, etc.) are kept from
  /// `existing` — this prevents CC Switch from overwriting user customizations.
@@ -686,30 +1085,30 @@ index 64508919..9ac24864 100644
      let mut result = serde_json::Map::new();
  
      // Copy Hermes-specific fields from existing config
-@@ -320,6 +320,7 @@ pub fn import_from_hermes(config: &mut MultiAppConfig) -> Result<usize, AppError
-                         hermes: true,
-                         mcode: false,
-                         pi: false,
+@@ -349,6 +349,7 @@ pub fn import_from_hermes(config: &mut MultiAppConfig) -> Result<usize, AppError
+                         omp: false,
+                         zcode: false,
+                         qoder: false,
 +                        openclaw: false,
                      },
                      description: None,
                      homepage: None,
 diff --git a/src-tauri/src/mcp/mod.rs b/src-tauri/src/mcp/mod.rs
-index aa14c914..1b92f2da 100644
+index fd6cc99..df61180 100644
 --- a/src-tauri/src/mcp/mod.rs
 +++ b/src-tauri/src/mcp/mod.rs
-@@ -16,6 +16,7 @@ mod codex;
- mod gemini;
- mod grokbuild;
+@@ -22,6 +22,7 @@ mod grokbuild;
  mod hermes;
+ mod json_file;
+ pub(crate) mod omp;
 +mod openclaw;
  mod opencode;
- mod validation;
+ pub(crate) mod validation;
  
-@@ -39,5 +40,14 @@ pub use opencode::{
-     import_from_opencode, remove_server_from_opencode, sync_single_server_to_opencode,
- };
- 
+@@ -42,6 +43,14 @@ pub use zcode::{import_from_zcode, remove_server_from_zcode, sync_single_server_
+ pub(crate) mod codebuddy;
+ pub(crate) mod copilot;
+ pub(crate) mod kimi;
 +// ── 格式转换辅助（本补丁层远端 MCP 用；官方只在 mcp::* 内部用，这里补导出）──
 +pub use codex::json_server_to_toml_table;
 +pub use hermes::{convert_to_hermes_format, merge_hermes_spec};
@@ -718,26 +1117,38 @@ index aa14c914..1b92f2da 100644
 +    remove_server_from_openclaw, sync_single_server_to_openclaw,
 +};
 +pub use opencode::convert_to_opencode_format;
-+
  pub(crate) mod mcode;
  pub(crate) mod pi;
+ pub(crate) mod workbuddy;
 diff --git a/src-tauri/src/mcp/opencode.rs b/src-tauri/src/mcp/opencode.rs
-index ebd2a381..a3e073ea 100644
+index 25c5a16..938343f 100644
 --- a/src-tauri/src/mcp/opencode.rs
 +++ b/src-tauri/src/mcp/opencode.rs
-@@ -264,6 +264,7 @@ pub fn import_from_opencode(config: &mut MultiAppConfig) -> Result<usize, AppErr
-                         hermes: false,
-                         mcode: false,
-                         pi: false,
+@@ -269,6 +269,7 @@ pub fn import_from_opencode(config: &mut MultiAppConfig) -> Result<usize, AppErr
+                         omp: false,
+                         zcode: false,
+                         qoder: false,
 +                        openclaw: false,
                      },
                      description: None,
                      homepage: None,
+diff --git a/src-tauri/src/mcp/zcode.rs b/src-tauri/src/mcp/zcode.rs
+index 0388e3e..2f03a94 100644
+--- a/src-tauri/src/mcp/zcode.rs
++++ b/src-tauri/src/mcp/zcode.rs
+@@ -155,6 +155,7 @@ pub fn import_from_zcode(config: &mut MultiAppConfig) -> Result<usize, AppError>
+                         codebuddy: false,
+                         zcode: zcode_enabled,
+                         qoder: false,
++                        ..Default::default()
+                     },
+                     description: None,
+                     homepage: None,
 diff --git a/src-tauri/src/mode/controller.rs b/src-tauri/src/mode/controller.rs
-index b6dd095e..6faad2de 100644
+index cf86720..7db1517 100644
 --- a/src-tauri/src/mode/controller.rs
 +++ b/src-tauri/src/mode/controller.rs
-@@ -873,6 +873,10 @@ pub async fn exit_all(state: &AppState) -> Result<(), String> {
+@@ -1146,6 +1146,10 @@ pub async fn exit_all(state: &AppState) -> Result<(), String> {
              log::warn!("停止代理服务失败: {error}");
          }
      }
@@ -748,11 +1159,36 @@ index b6dd095e..6faad2de 100644
      if let Err(error) = state.db.clear_all_provider_health().await {
          log::warn!("重置健康状态失败: {error}");
      }
+diff --git a/src-tauri/src/omp_config.rs b/src-tauri/src/omp_config.rs
+index 8841d08..7c1e626 100644
+--- a/src-tauri/src/omp_config.rs
++++ b/src-tauri/src/omp_config.rs
+@@ -810,6 +810,20 @@ pub(crate) fn has_yaml_reference_tokens(line: &str) -> bool {
+     false
+ }
+ 
++/// 远端复用：从 models.yml 文本读出 providers 映射（纯函数）。
++pub(crate) fn providers_from_text(text: &str) -> Result<IndexMap<String, Value>, AppError> {
++    providers(&parse(text)?)
++}
++
++/// 远端复用：在 models.yml 文本上增删改一个 provider，保留其余字节（纯函数）。
++pub(crate) fn edit_provider_text(
++    text: &str,
++    id: &str,
++    replacement: Option<&Value>,
++) -> Result<String, AppError> {
++    edit_provider(text, id, replacement)
++}
++
+ #[derive(Clone, Copy)]
+ pub(crate) enum Change {
+     Insert,
 diff --git a/src-tauri/src/openclaw_config.rs b/src-tauri/src/openclaw_config.rs
-index 976fcd1e..3cedd3b7 100644
+index 1a68794..acfdc9a 100644
 --- a/src-tauri/src/openclaw_config.rs
 +++ b/src-tauri/src/openclaw_config.rs
-@@ -259,6 +259,25 @@ impl OpenClawConfigDocument {
+@@ -251,6 +251,25 @@ impl OpenClawConfigDocument {
          })
      }
  
@@ -778,7 +1214,7 @@ index 976fcd1e..3cedd3b7 100644
      fn set_root_section(&mut self, key: &str, value: &Value) -> Result<(), AppError> {
          let RtJSONValue::JSONObject {
              key_value_pairs,
-@@ -653,12 +672,15 @@ pub fn get_provider(id: &str) -> Result<Option<Value>, AppError> {
+@@ -645,12 +664,15 @@ pub fn get_provider(id: &str) -> Result<Option<Value>, AppError> {
      Ok(get_providers()?.get(id).cloned())
  }
  
@@ -800,7 +1236,7 @@ index 976fcd1e..3cedd3b7 100644
      let models = root.entry("models".to_string()).or_insert_with(|| {
          json!({
              "mode": "merge",
-@@ -668,15 +690,120 @@ pub fn set_provider(id: &str, provider_config: Value) -> Result<OpenClawWriteOut
+@@ -660,15 +682,120 @@ pub fn set_provider(id: &str, provider_config: Value) -> Result<OpenClawWriteOut
      let providers = ensure_object(models)
          .entry("providers".to_string())
          .or_insert_with(|| Value::Object(Map::new()));
@@ -925,7 +1361,7 @@ index 976fcd1e..3cedd3b7 100644
  }
  
  /// 删除供应商配置
-@@ -911,6 +1038,86 @@ pub fn set_tools_config(tools: &OpenClawToolsConfig) -> Result<OpenClawWriteOutc
+@@ -903,6 +1030,86 @@ pub fn set_tools_config(tools: &OpenClawToolsConfig) -> Result<OpenClawWriteOutc
      write_root_section("tools", &value)
  }
  
@@ -1013,10 +1449,10 @@ index 976fcd1e..3cedd3b7 100644
  mod tests {
      use super::*;
 diff --git a/src-tauri/src/proxy/failover_switch.rs b/src-tauri/src/proxy/failover_switch.rs
-index 67eac710..e3df2cc4 100644
+index 8735148..d2975bd 100644
 --- a/src-tauri/src/proxy/failover_switch.rs
 +++ b/src-tauri/src/proxy/failover_switch.rs
-@@ -118,6 +118,8 @@ impl FailoverSwitchManager {
+@@ -150,6 +150,8 @@ impl FailoverSwitchManager {
                  "providerId": provider_id,
                  "source": "failover"  // 标识来源是故障转移
              });
@@ -1026,10 +1462,10 @@ index 67eac710..e3df2cc4 100644
                  log::error!("[Failover] 发射事件失败: {e}");
              }
 diff --git a/src-tauri/src/proxy/handler_context.rs b/src-tauri/src/proxy/handler_context.rs
-index 6c2e4799..c3274730 100644
+index eb6aba8..c1ae6d6 100644
 --- a/src-tauri/src/proxy/handler_context.rs
 +++ b/src-tauri/src/proxy/handler_context.rs
-@@ -147,6 +147,65 @@ impl RequestContext {
+@@ -183,6 +183,68 @@ impl RequestContext {
                  )
              }
              None => {
@@ -1072,12 +1508,10 @@ index 6c2e4799..c3274730 100644
 +                            return Ok(Self {
 +                                start_time,
 +                                app_config,
-+                                rectifier_config,
-+                                optimizer_config,
-+                                copilot_optimizer_config,
 +                                provider: remote_provider.clone(),
 +                                providers: vec![remote_provider.clone()],
 +                                current_provider_id: remote_provider.id.clone(),
++                                route_revision,
 +                                request_model,
 +                                outbound_model: None,
 +                                tag,
@@ -1085,33 +1519,93 @@ index 6c2e4799..c3274730 100644
 +                                app_type,
 +                                session_id,
 +                                session_client_provided: session_result.client_provided,
++                                rectifier_config,
++                                optimizer_config,
++                                copilot_optimizer_config,
++                                privacy_filter_config,
 +                                is_stack,
++                                usage_request_id: None,
 +                            });
 +                        }
 +                    }
 +                    return Err(ProxyError::NoAvailableProvider);
 +                }
 +
-                 let current_provider = crate::mode::current::provider_in_use(&state.db, &app_type)
-                     .ok()
-                     .flatten();
+                 let current_provider_id = current_provider
+                     .as_ref()
+                     .map(|provider| provider.id.clone())
 diff --git a/src-tauri/src/proxy/mod.rs b/src-tauri/src/proxy/mod.rs
-index 4a8bfd41..f2da2c35 100644
+index 462f65c..09a83be 100644
 --- a/src-tauri/src/proxy/mod.rs
 +++ b/src-tauri/src/proxy/mod.rs
-@@ -24,6 +24,7 @@ pub mod model_mapper;
- pub mod opaque_state_rectifier;
+@@ -31,6 +31,7 @@ pub mod opaque_state_rectifier;
+ pub mod privacy_filter;
  pub mod provider_router;
  pub mod providers;
 +pub mod remote_route;
  pub mod response_processor;
  pub(crate) mod server;
  pub mod session;
+diff --git a/src-tauri/src/qoder_models.rs b/src-tauri/src/qoder_models.rs
+index 5e8931d..0bafe92 100644
+--- a/src-tauri/src/qoder_models.rs
++++ b/src-tauri/src/qoder_models.rs
+@@ -28,6 +28,11 @@ fn read(path: &Path) -> Result<JsoncDocument, AppError> {
+         Err(error) if error.kind() == std::io::ErrorKind::NotFound => "{}".into(),
+         Err(error) => return Err(AppError::io(path, error)),
+     };
++    parse_settings_text(&text)
++}
++
++/// 远端复用：解析 settings.json 文本并校验结构（纯函数）。
++pub(crate) fn parse_settings_text(text: &str) -> Result<JsoncDocument, AppError> {
+     let document = JsoncDocument::parse(text.trim_start_matches('\u{feff}'))?;
+     for field in ["providers", "model"] {
+         if document.root_key_count(field)? > 1 {
+@@ -74,6 +79,38 @@ fn read(path: &Path) -> Result<JsoncDocument, AppError> {
+     Ok(document)
+ }
+ 
++/// 远端复用：从 settings.json 文本读出供应商（纯函数）。
++pub(crate) fn providers_from_text(text: &str) -> Result<IndexMap<String, Value>, AppError> {
++    Ok(providers_in(parse_settings_text(text)?.value()))
++}
++
++/// 远端复用：在 settings.json 文本上写入一家供应商，保留注释（纯函数）。
++/// 返回 Some(新文本)；没有变化时返回 None。
++pub(crate) fn apply_provider_text(
++    text: &str,
++    id: &str,
++    provider: &Value,
++) -> Result<Option<String>, AppError> {
++    let mut document = parse_settings_text(text)?;
++    let mut next = document.value().clone();
++    put_provider_in(&mut next, id, provider.clone())?;
++    if !document.apply(&mut next)? {
++        return Ok(None);
++    }
++    Ok(Some(document.validated_source()?))
++}
++
++/// 远端复用：在 settings.json 文本上移除一家供应商（纯函数）。
++pub(crate) fn remove_provider_text(text: &str, id: &str) -> Result<Option<String>, AppError> {
++    let mut document = parse_settings_text(text)?;
++    let mut next = document.value().clone();
++    remove_provider_in(&mut next, id)?;
++    if !document.apply(&mut next)? {
++        return Ok(None);
++    }
++    Ok(Some(document.validated_source()?))
++}
++
+ fn lock(edition: QoderEdition) -> Result<std::sync::MutexGuard<'static, ()>, AppError> {
+     qoder_config::settings_write_lock(edition)
+         .lock()
 diff --git a/src-tauri/src/services/provider/claude_editor.rs b/src-tauri/src/services/provider/claude_editor.rs
-index ec76645f..cda71a5d 100644
+index a3d59c8..757529e 100644
 --- a/src-tauri/src/services/provider/claude_editor.rs
 +++ b/src-tauri/src/services/provider/claude_editor.rs
-@@ -144,7 +144,7 @@ fn live_exclusive_owner(state: &AppState) -> Result<Option<ClaudeProjection>, Ap
+@@ -183,7 +183,7 @@ fn live_exclusive_owner(state: &AppState) -> Result<Option<ClaudeProjection>, Ap
      )
  }
  
@@ -1120,7 +1614,7 @@ index ec76645f..cda71a5d 100644
      let mut fields = Vec::new();
      if let Some(root) = row.as_object() {
          for (key, value) in root {
-@@ -212,6 +212,12 @@ pub(crate) struct EditorPlan {
+@@ -251,6 +251,12 @@ pub(crate) struct EditorPlan {
      changes: Vec<JsonChange>,
  }
  
@@ -1133,7 +1627,7 @@ index ec76645f..cda71a5d 100644
  /// 把编辑器里的完整配置拆开：关键字段、独有字段换进 `stored_row`（新增时为 `None`），
  /// 其余部分和 `base` 比，得出用户改过的全局设置。
  ///
-@@ -338,6 +344,27 @@ impl LivePatch for EditorPatch<'_> {
+@@ -377,6 +383,27 @@ impl LivePatch for EditorPatch<'_> {
      }
  }
  
@@ -1162,10 +1656,10 @@ index ec76645f..cda71a5d 100644
  pub(crate) struct KeyFieldWrite<'a> {
      /// live 现在对应的那一版行（编辑前的行；新增第一个供应商时为 `None`）。
 diff --git a/src-tauri/src/services/provider/codex_editor.rs b/src-tauri/src/services/provider/codex_editor.rs
-index 5caa3130..5c934f30 100644
+index 302eb93..4d595c6 100644
 --- a/src-tauri/src/services/provider/codex_editor.rs
 +++ b/src-tauri/src/services/provider/codex_editor.rs
-@@ -230,7 +230,7 @@ fn project_for_save(input: &RowInput<'_>) -> Result<CodexProjection, AppError> {
+@@ -250,7 +250,7 @@ fn project_for_save(input: &RowInput<'_>) -> Result<CodexProjection, AppError> {
  }
  
  /// 行里保存着、但不随切换生效的全局设置。
@@ -1175,10 +1669,10 @@ index 5caa3130..5c934f30 100644
          return Vec::new();
      };
 diff --git a/src-tauri/src/services/provider/gemini_editor.rs b/src-tauri/src/services/provider/gemini_editor.rs
-index ec7f7be8..6f5f141a 100644
+index bacafc6..da59922 100644
 --- a/src-tauri/src/services/provider/gemini_editor.rs
 +++ b/src-tauri/src/services/provider/gemini_editor.rs
-@@ -88,7 +88,7 @@ pub fn view(
+@@ -91,7 +91,7 @@ pub fn view(
  
  /// 行里保存着、但不随切换生效的设置（值和显示的不同才列出）：非关键的环境变量，以及
  /// settings.json 的顶层键（去掉关键字段后比）。
@@ -1188,7 +1682,7 @@ index ec7f7be8..6f5f141a 100644
      for (key, value) in env_of(row) {
          if floor::gemini_floor_env(&key) || !value.is_string() {
 diff --git a/src-tauri/src/services/provider/grok_editor.rs b/src-tauri/src/services/provider/grok_editor.rs
-index 6538148c..03c39ee7 100644
+index adb37f7..bc7ad62 100644
 --- a/src-tauri/src/services/provider/grok_editor.rs
 +++ b/src-tauri/src/services/provider/grok_editor.rs
 @@ -119,6 +119,23 @@ fn row_table_name(settings: &Value) -> Option<String> {
@@ -1216,21 +1710,24 @@ index 6538148c..03c39ee7 100644
  fn inactive_fields(
      row_text: &str,
 diff --git a/src-tauri/src/services/provider/mod.rs b/src-tauri/src/services/provider/mod.rs
-index ede4b84c..7c7b96de 100644
+index 69de68d..db600d1 100644
 --- a/src-tauri/src/services/provider/mod.rs
 +++ b/src-tauri/src/services/provider/mod.rs
-@@ -3,24 +3,24 @@
- //! Handles provider CRUD operations, switching, and configuration management.
- 
+@@ -5,22 +5,22 @@
+ pub(crate) mod agy_direct;
+ mod agy_editor;
  pub(crate) mod claude_direct;
 -mod claude_editor;
 +pub(crate) mod claude_editor;
+ pub(crate) mod claude_official;
  pub(crate) mod codex_client_catalog;
  pub(crate) mod codex_direct;
 -mod codex_editor;
 +pub(crate) mod codex_editor;
  mod codex_login;
  pub(crate) mod codex_official_models;
+ pub(crate) mod codex_terminal;
+ pub(crate) mod copilot_direct;
 -mod editor_toml;
 +pub(crate) mod editor_toml;
  mod endpoints;
@@ -1242,20 +1739,23 @@ index ede4b84c..7c7b96de 100644
  pub(crate) mod grok_direct;
 -mod grok_editor;
 +pub(crate) mod grok_editor;
+ pub(crate) mod icon;
  mod live;
- #[cfg(test)]
+ mod omp;
+@@ -28,7 +28,7 @@ mod omp;
  mod opencode_tests;
  mod pi;
+ pub(crate) mod qoder;
 -mod usage;
 +pub(crate) mod usage;
  
  use indexmap::IndexMap;
- use regex::Regex;
+ use serde::Deserialize;
 diff --git a/src-tauri/src/services/provider/usage.rs b/src-tauri/src/services/provider/usage.rs
-index 9e985cc2..f5890c67 100644
+index c78ddc9..dd35af4 100644
 --- a/src-tauri/src/services/provider/usage.rs
 +++ b/src-tauri/src/services/provider/usage.rs
-@@ -188,6 +188,52 @@ pub async fn query_usage(
+@@ -219,6 +219,52 @@ pub async fn query_usage(
      .await
  }
  
@@ -1308,19 +1808,19 @@ index 9e985cc2..f5890c67 100644
  /// Test usage script (using temporary script content, not saved)
  #[allow(clippy::too_many_arguments)]
  pub async fn test_usage_script(
-diff --git a/src-tauri/src/services/skill.rs b/src-tauri/src/services/skill.rs
-index 5f3a210d..651e031c 100644
---- a/src-tauri/src/services/skill.rs
-+++ b/src-tauri/src/services/skill.rs
-@@ -3577,6 +3577,33 @@ impl SkillService {
-         Err(last_error.unwrap_or_else(|| anyhow::anyhow!("所有分支下载失败")))
+diff --git a/src-tauri/src/services/skill/download.rs b/src-tauri/src/services/skill/download.rs
+index a748b14..07d6827 100644
+--- a/src-tauri/src/services/skill/download.rs
++++ b/src-tauri/src/services/skill/download.rs
+@@ -227,6 +227,34 @@ impl SkillService {
+         .await
      }
  
 +    /// 本补丁层新增：下载仓库并解析出技能源目录，一步返回。
 +    ///
-+    /// 官方 v4.0.4 把这件事拆成 `download_repo` + `resolve_skill_source_dir` 两步
-+    /// （见 `install` / `update_skill` 的用法）。远端 SFTP/容器场景要复用同一步骤，
-+    /// 这里包一层，返回 `(temp_guard, canonical_temp, source_dir, used_branch)`：
++    /// 官方把这件事拆成 `download_repo` + `resolve_skill_source_dir` 两步。
++    /// 远端 SFTP/容器场景要复用同一步骤，这里包一层，返回
++    /// `(temp_guard, canonical_temp, source_dir, used_branch)`：
 +    /// - `temp_guard` 必须由调用方持有到上传完成，否则临时目录被提前回收；
 +    /// - `canonical_temp` 供调用方做「源目录在临时根内」的校验。
 +    pub async fn download_and_resolve_skill_source(
@@ -1328,6 +1828,7 @@ index 5f3a210d..651e031c 100644
 +        skill: &DiscoverableSkill,
 +    ) -> Result<(tempfile::TempDir, PathBuf, PathBuf, String)> {
 +        let repo = SkillRepo {
++            host: skill.repo_host.clone(),
 +            owner: skill.repo_owner.clone(),
 +            name: skill.repo_name.clone(),
 +            branch: skill.repo_branch.clone(),
@@ -1343,47 +1844,54 @@ index 5f3a210d..651e031c 100644
 +        Ok((temp_guard, canonical_temp, source_dir, used_branch))
 +    }
 +
-     /// 下载并解压 ZIP
-     async fn download_and_extract(&self, url: &str, dest: &Path) -> Result<()> {
-         let client = crate::proxy::http_client::get();
-@@ -4267,7 +4294,7 @@ impl SkillService {
+     /// 这台主机的访问令牌。读钥匙串在 macOS 上会起子进程，放到阻塞线程里做。
+     pub(super) async fn repo_token(&self, host: &str) -> Result<Option<String>> {
+         let store = Arc::clone(&self.repo_tokens);
+diff --git a/src-tauri/src/services/skill/zip_install.rs b/src-tauri/src/services/skill/zip_install.rs
+index 4403e32..1598a79 100644
+--- a/src-tauri/src/services/skill/zip_install.rs
++++ b/src-tauri/src/services/skill/zip_install.rs
+@@ -165,7 +165,7 @@ impl SkillService {
      /// 同步等一长串 `?`，任何一处提前返回都会把最多 512 MiB 的临时内容永久留在
      /// 磁盘上。守卫交给调用方持有，清理就变成作用域结束时自动发生，不再依赖每条
      /// 出口都记得手写 `remove_dir_all`（实测漏了不止一条）。
--    fn extract_local_zip(zip_path: &Path) -> Result<tempfile::TempDir> {
-+    pub fn extract_local_zip(zip_path: &Path) -> Result<tempfile::TempDir> {
+-    pub(super) fn extract_local_zip(zip_path: &Path) -> Result<tempfile::TempDir> {
++    pub(crate) fn extract_local_zip(zip_path: &Path) -> Result<tempfile::TempDir> {
          Self::extract_local_zip_in(zip_path, &std::env::temp_dir())
      }
  
-@@ -4354,7 +4381,7 @@ impl SkillService {
+@@ -255,7 +255,7 @@ impl SkillService {
      }
  
      /// 递归扫描目录查找包含 SKILL.md 的技能目录
--    fn scan_skills_in_dir(dir: &Path) -> Result<Vec<PathBuf>> {
-+    pub fn scan_skills_in_dir(dir: &Path) -> Result<Vec<PathBuf>> {
+-    pub(super) fn scan_skills_in_dir(dir: &Path) -> Result<Vec<PathBuf>> {
++    pub(crate) fn scan_skills_in_dir(dir: &Path) -> Result<Vec<PathBuf>> {
          let mut skill_dirs = Vec::new();
          Self::scan_skills_recursive(dir, &mut skill_dirs)?;
          Ok(skill_dirs)
 diff --git a/src-tauri/src/services/stream_check.rs b/src-tauri/src/services/stream_check.rs
-index ccb7fc30..8a546282 100644
+index b270c73..d9f03d2 100644
 --- a/src-tauri/src/services/stream_check.rs
 +++ b/src-tauri/src/services/stream_check.rs
-@@ -157,7 +157,7 @@ impl StreamCheckService {
+@@ -175,9 +175,8 @@ impl StreamCheckService {
      /// 官方供应商（`category == "official"`）base_url 故意留空（走客户端默认/OAuth 端点），
      /// 没有 cc-switch 能可靠探测的目标——这类供应商的连通检测按钮在前端已隐藏
      /// （见 `ProviderCard.tsx`），故此处对其提取失败直接报错即可，不做官方端点回退。
 -    fn resolve_base_url(app_type: &AppType, provider: &Provider) -> Result<String, AppError> {
-+    pub(crate) fn resolve_base_url(app_type: &AppType, provider: &Provider) -> Result<String, AppError> {
-         if provider.category.as_deref() == Some("official") {
-             return Err(AppError::Message(
+-        if provider.has_official_category() {
+-            return Err(AppError::Message(
++pub(crate) fn resolve_base_url(app_type: &AppType, provider: &Provider) -> Result<String, AppError> {
++        if provider.has_official_category() {            return Err(AppError::Message(
                  "Official providers do not expose a reachability-check target".to_string(),
+             ));
+         }
 diff --git a/src-tauri/src/services/usage_cache.rs b/src-tauri/src/services/usage_cache.rs
-index 2f835542..ff2d9ebb 100644
+index ef295d3..a0c97d4 100644
 --- a/src-tauri/src/services/usage_cache.rs
 +++ b/src-tauri/src/services/usage_cache.rs
-@@ -15,6 +15,16 @@ pub struct UsageCache {
-     subscription: RwLock<HashMap<AppType, SubscriptionQuota>>,
-     codex_oauth: RwLock<HashMap<String, SubscriptionQuota>>,
+@@ -21,6 +21,16 @@ pub struct UsageCache {
+     /// 授权中心的 Antigravity 账号，按账号 id 存（托盘逐个账号显示额度）
+     agy_account: RwLock<HashMap<String, SubscriptionQuota>>,
      script: RwLock<HashMap<(AppType, String), UsageResult>>,
 +    /// 脚本型用量结果的写入时间戳（毫秒），供悬浮窗显示「刚刚 / x分钟前」。
 +    /// SubscriptionQuota 自带 queried_at，脚本型 UsageResult 没有，故单独记录。
@@ -1398,7 +1906,7 @@ index 2f835542..ff2d9ebb 100644
  }
  
  impl UsageCache {
-@@ -47,8 +57,12 @@ impl UsageCache {
+@@ -104,8 +114,12 @@ impl UsageCache {
      }
  
      pub fn put_script(&self, app_type: AppType, provider_id: String, result: UsageResult) {
@@ -1412,7 +1920,7 @@ index 2f835542..ff2d9ebb 100644
          }
      }
  
-@@ -77,6 +91,15 @@ impl UsageCache {
+@@ -134,6 +148,15 @@ impl UsageCache {
              .and_then(|r| r.get(&(app_type.clone(), provider_id.to_string())).map(f))
      }
  
@@ -1428,7 +1936,7 @@ index 2f835542..ff2d9ebb 100644
      pub fn invalidate_script(&self, app_type: &AppType, provider_id: &str) {
          // 热路径会对每个禁用脚本的 provider 在托盘重建时调用一次：先走读锁
          // `contains_key` 快速放行"本来就不在缓存里"的常见情况，避免无谓的写锁升级。
-@@ -87,6 +110,9 @@ impl UsageCache {
+@@ -144,6 +167,9 @@ impl UsageCache {
          if let Ok(mut w) = self.script.write() {
              w.remove(&key);
          }
@@ -1439,10 +1947,10 @@ index 2f835542..ff2d9ebb 100644
  
      pub fn invalidate_subscription(&self, app_type: &AppType) {
 diff --git a/src-tauri/src/session_manager/content.rs b/src-tauri/src/session_manager/content.rs
-index 85efe4bc..c885dd2b 100644
+index 6a187c4..44d2693 100644
 --- a/src-tauri/src/session_manager/content.rs
 +++ b/src-tauri/src/session_manager/content.rs
-@@ -349,7 +349,7 @@ fn read_jsonl_line(path: &Path, offset: u64, len: u32) -> Result<Vec<u8>, String
+@@ -422,7 +422,7 @@ fn read_compressed_window(path: &Path, start: u64, end: u64) -> Result<(Vec<u8>,
  /// - 数组 → 字符串项或 `{text}` 项按行拼接（Claude tool_result 的 content 数组）
  /// - 对象 / 无文本项的数组 → 格式化 JSON（工具参数 `input_full`）
  /// - 数字 / 布尔 / null → 拒绝
@@ -1451,7 +1959,7 @@ index 85efe4bc..c885dd2b 100644
      let target = if pointer.is_empty() {
          value
      } else {
-@@ -382,7 +382,7 @@ fn pretty_json(value: &Value) -> Result<String, String> {
+@@ -455,7 +455,7 @@ fn pretty_json(value: &Value) -> Result<String, String> {
  }
  
  /// 各 provider 允许回取的 (表, 列)；id 与 session_id 用参数绑定，确保只能读本会话的行
@@ -1459,8 +1967,8 @@ index 85efe4bc..c885dd2b 100644
 +pub(crate) fn sqlite_allowed(provider_id: &str, table: &str, column: &str) -> bool {
      let (tables, columns): (&[&str], &[&str]) = match provider_id {
          "opencode" => (
-             &["part", "message", "session_message"],
-@@ -497,7 +497,7 @@ pub fn load_image(source: &ValidatedSource, image: &ImageRef) -> Result<Vec<u8>,
+             &["part", "message", "session_message", "session_part"],
+@@ -597,7 +597,7 @@ pub fn load_image(source: &ValidatedSource, image: &ImageRef) -> Result<Vec<u8>,
  }
  
  /// 去掉 `data:<mime>;base64,` 前缀后解码；编码长度先粗检，解码后再精确检查上限。
@@ -1470,31 +1978,19 @@ index 85efe4bc..c885dd2b 100644
          Some(rest) => rest
              .split_once(',')
 diff --git a/src-tauri/src/session_manager/providers/claude.rs b/src-tauri/src/session_manager/providers/claude.rs
-index 79ce7ec7..59f754b2 100644
+index 2f631ef..ec53930 100644
 --- a/src-tauri/src/session_manager/providers/claude.rs
 +++ b/src-tauri/src/session_manager/providers/claude.rs
-@@ -1,7 +1,6 @@
- use std::borrow::Cow;
- use std::collections::{HashMap, HashSet};
- use std::fmt;
--use std::fs::File;
- use std::io::BufReader;
- use std::marker::PhantomData;
- use std::path::{Path, PathBuf};
-@@ -92,7 +91,11 @@ fn scan_session_file(path: &Path) -> std::io::Result<Option<SessionMeta>> {
-     Ok(parse_session_lines(path, head, tail))
+@@ -138,7 +138,7 @@ pub(super) fn scan_session_file(path: &Path) -> std::io::Result<Option<SessionMe
+     Ok(parse_session_lines(path, head, tail, relocated_cwd))
  }
  
--fn parse_session_lines(path: &Path, head: Vec<String>, tail: Vec<String>) -> Option<SessionMeta> {
+-fn parse_session_lines(
 +pub(crate) fn parse_session_lines(
-+    path: &Path,
-+    head: Vec<String>,
-+    tail: Vec<String>,
-+) -> Option<SessionMeta> {
-     let mut session_id: Option<String> = None;
-     let mut project_dir: Option<String> = None;
-     let mut created_at: Option<i64> = None;
-@@ -218,7 +221,7 @@ fn parse_session_lines(path: &Path, head: Vec<String>, tail: Vec<String>) -> Opt
+     path: &Path,
+     head: Vec<String>,
+     tail: Vec<String>,
+@@ -284,7 +284,7 @@ fn parse_session_lines(
      })
  }
  
@@ -1503,7 +1999,7 @@ index 79ce7ec7..59f754b2 100644
      path.file_name()
          .and_then(|name| name.to_str())
          .map(|name| name.starts_with("agent-") || name == "journal.jsonl")
-@@ -272,9 +275,18 @@ fn remove_path_if_exists(path: &Path) -> std::io::Result<()> {
+@@ -329,9 +329,18 @@ fn remove_path_if_exists(path: &Path) -> std::io::Result<()> {
  // 全文给 `ContentRef::Jsonl`（行的字节区间 + JSON Pointer），由前端按需取。
  
  pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
@@ -1525,7 +2021,7 @@ index 79ce7ec7..59f754b2 100644
  
      // 读错误（文件被截断/替换）时保留已解析部分，与旧实现跳过坏行的行为一致
      while let Ok(Some(span)) = lines.next_line() {
-@@ -288,7 +300,7 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
+@@ -345,7 +354,7 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
          builder.push(record, span.span);
      }
  
@@ -1534,11 +2030,74 @@ index 79ce7ec7..59f754b2 100644
  }
  
  /// 解析中的消息；全部记录处理完后再统一投影出 `content`（结果记录会回填前面的 ToolCall）。
+diff --git a/src-tauri/src/session_manager/providers/codebuddy.rs b/src-tauri/src/session_manager/providers/codebuddy.rs
+index 0bd11fb..39a5d8b 100644
+--- a/src-tauri/src/session_manager/providers/codebuddy.rs
++++ b/src-tauri/src/session_manager/providers/codebuddy.rs
+@@ -23,7 +23,7 @@ use super::blocks::{
+     assign_turn_ids, thinking_block, tool_call_block, tool_result_block, ToolSource,
+ };
+ use super::utils::{
+-    for_each_jsonl_value, parse_timestamp_to_ms, read_head_tail_lines, truncate_summary,
++    for_each_jsonl_value, for_each_jsonl_value_bytes, parse_timestamp_to_ms, read_head_tail_lines, truncate_summary,
+     TITLE_MAX_CHARS,
+ };
+ 
+@@ -126,6 +126,15 @@ fn ai_title(record: &Value) -> Option<String> {
+ 
+ fn parse_session(path: &Path) -> Option<SessionMeta> {
+     let (head, tail) = read_head_tail_lines(path, 60, 40).ok()?;
++    parse_session_from_parts(path, &head, &tail)
++}
++
++/// 远端复用：从首尾行解析元数据（纯函数）。
++pub(crate) fn parse_session_from_parts(
++    path: &Path,
++    head: &[String],
++    tail: &[String],
++) -> Option<SessionMeta> {
+     let parse = |line: &String| serde_json::from_str::<Value>(line).ok();
+     let head: Vec<Value> = head.iter().filter_map(parse).collect();
+     let tail: Vec<Value> = tail.iter().filter_map(parse).collect();
+@@ -230,8 +239,14 @@ fn tool_status(record: &Value) -> ToolStatus {
+ }
+ 
+ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
++    let content = std::fs::read(path).map_err(|error| error.to_string())?;
++    load_messages_from_content(&content)
++}
++
++/// 远端复用：从完整会话文本解析消息（纯函数）。
++pub fn load_messages_from_content(content: &[u8]) -> Result<Vec<SessionMessage>, String> {
+     let mut messages = Vec::new();
+-    for_each_jsonl_value(path, |span, record| {
++    for_each_jsonl_value_bytes(content, |span, record| {
+         let ts = record.get("timestamp").and_then(parse_timestamp_to_ms);
+         let (role, blocks, with_usage) = match kind(&record) {
+             "message" if role(&record) == "user" => {
+@@ -278,7 +293,7 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
+                 let raw = record.get("arguments").cloned().unwrap_or(Value::Null);
+                 let input = match &raw {
+                     Value::String(text) => {
+-                        serde_json::from_str(text).unwrap_or_else(|_| raw.clone())
++                        serde_json::from_str(text.as_str()).unwrap_or_else(|_| raw.clone())
+                     }
+                     other => other.clone(),
+                 };
 diff --git a/src-tauri/src/session_manager/providers/codex.rs b/src-tauri/src/session_manager/providers/codex.rs
-index 131f328d..c9f26c10 100644
+index 92e4e15..6de88a6 100644
 --- a/src-tauri/src/session_manager/providers/codex.rs
 +++ b/src-tauri/src/session_manager/providers/codex.rs
-@@ -138,6 +138,16 @@ fn load_thread_titles_from_session_index(index_path: &Path) -> HashMap<String, S
+@@ -1,7 +1,7 @@
+ use std::borrow::Cow;
+ use std::collections::{HashMap, HashSet};
+ use std::fs::File;
+-use std::io::{BufRead, BufReader};
++use std::io::{BufRead, BufReader, Cursor};
+ use std::path::{Path, PathBuf};
+ use std::sync::LazyLock;
+ use std::time::Duration;
+@@ -154,6 +154,16 @@ fn load_thread_titles_from_session_index(index_path: &Path) -> HashMap<String, S
              Ok(line) => line,
              Err(_) => continue,
          };
@@ -1555,7 +2114,7 @@ index 131f328d..c9f26c10 100644
          let Ok(entry) = serde_json::from_str::<SessionIndexEntry>(line.trim()) else {
              continue;
          };
-@@ -147,10 +157,14 @@ fn load_thread_titles_from_session_index(index_path: &Path) -> HashMap<String, S
+@@ -163,10 +173,14 @@ fn load_thread_titles_from_session_index(index_path: &Path) -> HashMap<String, S
              titles.insert(id.to_string(), title.to_string());
          }
      }
@@ -1571,23 +2130,9 @@ index 131f328d..c9f26c10 100644
  fn load_thread_titles_from_db(db_path: &Path) -> HashMap<String, String> {
      if !db_path.exists() {
          return HashMap::new();
-@@ -244,13 +258,19 @@ const INJECTED_USER_PREFIXES: [&str; 4] = [
- ];
- 
- pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
--    let file = File::open(path).map_err(|e| format!("Failed to open session file: {e}"))?;
--    let mut lines = LineSpans::new(BufReader::with_capacity(1 << 20, file));
-+    let content =
-+        std::fs::read(path).map_err(|e| format!("Failed to open session file: {e}"))?;
-+    Ok(parse_messages_from_content(&content))
-+}
-+
-+/// 从会话文件**内容**解析消息（纯函数，供远端复用）。
-+pub(crate) fn parse_messages_from_content(content: &[u8]) -> Vec<SessionMessage> {
-+    let mut lines = LineSpans::new(BufReader::with_capacity(
-+        1 << 20,
-+        std::io::Cursor::new(content),
-+    ));
+@@ -264,10 +278,7 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
+         .map_err(|e| format!("Failed to open session file: {e}"))?;
+     let mut lines = LineSpans::new(reader);
      let mut parser = RolloutParser::default();
 -    while let Some(line) = lines
 -        .next_line()
@@ -1597,29 +2142,200 @@ index 131f328d..c9f26c10 100644
          let mut bytes = line.bytes;
          while let [rest @ .., b'\n' | b'\r'] = bytes {
              bytes = rest;
-@@ -259,7 +279,7 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
-             parser.process_line(bytes, line.span);
-         }
-     }
--    Ok(parser.finish())
-+    parser.finish()
+@@ -279,6 +290,25 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
+     Ok(parser.finish())
  }
  
++/// 从会话文件**内容**解析消息（纯函数，供远端复用）。
++pub(crate) fn parse_messages_from_content(content: &[u8]) -> Vec<SessionMessage> {
++    let mut lines = LineSpans::new(BufReader::with_capacity(
++        1 << 20,
++        Cursor::new(content),
++    ));
++    let mut parser = RolloutParser::default();
++    while let Some(line) = lines.next_line().ok().flatten() {
++        let mut bytes = line.bytes;
++        while let [rest @ .., b'\n' | b'\r'] = bytes {
++            bytes = rest;
++        }
++        if !bytes.is_empty() {
++            parser.process_line(bytes, line.span);
++        }
++    }
++    parser.finish()
++}
++
  // ─── 行结构（只声明用得到的字段，其余跳过不分配）──────────────────────────
-@@ -1905,7 +1925,7 @@ fn parse_session_with_titles(
-     parse_session_lines(path, head, tail, thread_titles)
+ 
+ #[derive(Deserialize)]
+@@ -2022,7 +2052,24 @@ fn read_session_lines(path: &Path) -> std::io::Result<SessionLines> {
+     })
  }
  
 -fn parse_session_lines(
++pub(crate) fn parse_session_lines_from_parts(
++    path: &Path,
++    head: Vec<String>,
++    tail: Vec<String>,
++    thread_titles: &HashMap<String, String>,
++) -> Option<SessionMeta> {
++    parse_session_lines(
++        path,
++        SessionLines {
++            head,
++            tail,
++            fallback_last_active: None,
++        },
++        thread_titles,
++    )
++}
++
 +pub(crate) fn parse_session_lines(
      path: &Path,
-     head: Vec<String>,
-     tail: Vec<String>,
+     lines: SessionLines,
+     thread_titles: &HashMap<String, String>,
+diff --git a/src-tauri/src/session_manager/providers/copilot.rs b/src-tauri/src/session_manager/providers/copilot.rs
+index 5422c94..5d94c22 100644
+--- a/src-tauri/src/session_manager/providers/copilot.rs
++++ b/src-tauri/src/session_manager/providers/copilot.rs
+@@ -37,7 +37,7 @@ fn event_files(root: &Path, status: &mut utils::ScanStatus) -> Vec<PathBuf> {
+         .collect()
+ }
+ 
+-#[derive(Default)]
++#[derive(Clone, Default)]
+ struct Workspace {
+     id: Option<String>,
+     cwd: Option<String>,
+@@ -47,11 +47,17 @@ struct Workspace {
+     updated_at: Option<i64>,
+ }
+ 
++#[allow(dead_code)]
+ fn read_workspace(dir: &Path) -> Workspace {
+-    let Some(doc) = std::fs::read_to_string(dir.join("workspace.yaml"))
+-        .ok()
+-        .and_then(|text| serde_yaml::from_str::<serde_yaml::Value>(&text).ok())
+-    else {
++    match std::fs::read_to_string(dir.join("workspace.yaml")) {
++        Ok(text) => workspace_from_yaml(&text),
++        Err(_) => Workspace::default(),
++    }
++}
++
++/// 远端复用：从 workspace.yaml 文本解析工作区信息（纯函数）。
++fn workspace_from_yaml(source: &str) -> Workspace {
++    let Some(doc) = serde_yaml::from_str::<serde_yaml::Value>(source).ok() else {
+         return Workspace::default();
+     };
+     let text = |key: &str| {
+@@ -75,13 +81,25 @@ fn read_workspace(dir: &Path) -> Workspace {
+ 
+ fn parse_session(path: &Path) -> Option<SessionMeta> {
+     let dir = path.parent()?;
+-    let workspace = read_workspace(dir);
++    let workspace = std::fs::read_to_string(dir.join("workspace.yaml")).ok();
+     let (head, tail) = utils::read_head_tail_lines(path, 64, 8).ok()?;
++    parse_session_from_parts(path, &head, &tail, workspace.as_deref())
++}
++
++/// 远端复用：从首尾行与工作区信息解析元数据（纯函数）。
++pub(crate) fn parse_session_from_parts(
++    path: &Path,
++    head: &[String],
++    tail: &[String],
++    workspace_yaml: Option<&str>,
++) -> Option<SessionMeta> {
++    let workspace = workspace_yaml.map(workspace_from_yaml).unwrap_or_default();
++    let dir = path.parent()?;
+     let mut session_id = workspace.id.clone();
+     let mut cwd = workspace.cwd.clone();
+     let mut created_at = workspace.created_at;
+     let mut first_prompt = None;
+-    for line in &head {
++    for line in head {
+         let Ok(event) = serde_json::from_str::<Value>(line) else {
+             continue;
+         };
+@@ -173,9 +191,15 @@ impl PendingUsage {
+ }
+ 
+ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
++    let content = std::fs::read(path).map_err(|error| error.to_string())?;
++    load_messages_from_content(&content)
++}
++
++/// 远端复用：从完整会话文本解析消息（纯函数）。
++pub fn load_messages_from_content(content: &[u8]) -> Result<Vec<SessionMessage>, String> {
+     let mut messages = Vec::new();
+     let mut pending: Option<PendingUsage> = None;
+-    utils::for_each_jsonl_value(path, |span, event| {
++    utils::for_each_jsonl_value_bytes(content, |span, event| {
+         let data = &event["data"];
+         // 子代理内部的消息和工具调用不进主会话。
+         if data.get("parentToolCallId").is_some_and(|v| !v.is_null()) {
+diff --git a/src-tauri/src/session_manager/providers/dsh.rs b/src-tauri/src/session_manager/providers/dsh.rs
+index 50d4898..a6f84cc 100644
+--- a/src-tauri/src/session_manager/providers/dsh.rs
++++ b/src-tauri/src/session_manager/providers/dsh.rs
+@@ -37,6 +37,14 @@ pub(crate) fn read_session(path: &Path) -> Result<Vec<u8>, String> {
+     if path.extension().is_none_or(|ext| ext != "zstd") {
+         return Ok(bytes);
+     }
++    decode_session_bytes(&bytes)
++}
++
++/// 远端复用：解开 zstd 帧序列（纯函数）。
++pub(crate) fn decode_session_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
++    if bytes.len() as u64 > MAX_BYTES {
++        return Err("DeepSeek Harness session is too large".into());
++    }
+     let mut output = vec![];
+     let mut offset = 0;
+     while offset < bytes.len() {
+@@ -139,6 +147,37 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
+     parse_messages(&read_session(path)?)
+ }
+ 
++/// 远端复用：从会话字节解析消息（纯函数）。
++pub(crate) fn parse_messages_from_content(data: &[u8]) -> Result<Vec<SessionMessage>, String> {
++    parse_messages(data)
++}
++
++/// 远端复用：从会话字节解析元数据（纯函数）。
++pub(crate) fn parse_session_from_content(path: &Path, data: &[u8]) -> Option<SessionMeta> {
++    let mut lines = data.split(|byte| *byte == b'\n');
++    let header: Value = serde_json::from_slice(lines.next()?).ok()?;
++    if !matches!(header["type"].as_str(), Some("session" | "header")) {
++        return None;
++    }
++    let id = header["id"].as_str().filter(|id| !id.is_empty())?.to_string();
++    let messages = parse_messages(data).ok()?;
++    let title = messages
++        .iter()
++        .find(|message| message.role == "user" && !message.injected)
++        .map(|message| utils::truncate_summary(&message.content, utils::TITLE_MAX_CHARS));
++    Some(SessionMeta {
++        provider_id: "dsh".into(),
++        session_id: id,
++        title,
++        summary: None,
++        project_dir: header["cwd"].as_str().map(str::to_string),
++        created_at: header["createdAt"].as_i64(),
++        last_active_at: messages.iter().filter_map(|message| message.ts).max(),
++        source_path: Some(path.to_string_lossy().into_owned()),
++        resume_command: None,
++    })
++}
++
+ fn parse_messages(data: &[u8]) -> Result<Vec<SessionMessage>, String> {
+     let mut messages = vec![];
+     let mut seen = HashSet::new();
 diff --git a/src-tauri/src/session_manager/providers/gemini.rs b/src-tauri/src/session_manager/providers/gemini.rs
-index 9c9baa04..025936e5 100644
+index e6183f6..c525115 100644
 --- a/src-tauri/src/session_manager/providers/gemini.rs
 +++ b/src-tauri/src/session_manager/providers/gemini.rs
-@@ -180,7 +180,25 @@ fn read_session_document(path: &Path) -> Result<Value, String> {
+@@ -176,7 +176,25 @@ fn read_session_document(path: &Path) -> Result<Value, String> {
  
  pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
      let value = read_session_document(path)?;
@@ -1645,11 +2361,12 @@ index 9c9baa04..025936e5 100644
      let messages = value
          .get("messages")
          .and_then(Value::as_array)
-@@ -513,7 +531,17 @@ pub fn delete_session(_root: &Path, path: &Path, session_id: &str) -> Result<boo
+@@ -513,8 +531,17 @@ fn parse_session(path: &Path) -> Option<SessionMeta> {
  
- fn parse_session(path: &Path) -> Option<SessionMeta> {
-     let value = read_session_document(path).ok()?;
-+    session_meta_from_document(path, &value)
+ fn parse_session_with_status(path: &Path, status: &mut ScanStatus) -> Option<SessionMeta> {
+     let data = status.record(std::fs::read_to_string(path))?;
+-    let value = parse_session_document(&data)?;
++    parse_session_from_text(path, &data)
 +}
 +
 +/// 从原始文本解析会话元数据（远端：读回文本后调用）。
@@ -1664,20 +2381,21 @@ index 9c9baa04..025936e5 100644
  
      let created_at = value.get("startTime").and_then(parse_timestamp_to_ms);
 diff --git a/src-tauri/src/session_manager/providers/grokbuild.rs b/src-tauri/src/session_manager/providers/grokbuild.rs
-index ddc04132..c95cdda0 100644
+index 4b48607..80bc99f 100644
 --- a/src-tauri/src/session_manager/providers/grokbuild.rs
 +++ b/src-tauri/src/session_manager/providers/grokbuild.rs
-@@ -8,7 +8,8 @@ use crate::session_manager::{SessionMessage, SessionMeta};
+@@ -8,8 +8,8 @@ use crate::session_manager::{SessionMessage, SessionMeta};
  
  use super::blocks::{assign_turn_ids, openai_tool_calls, tool_result_block};
  use super::utils::{
--    extract_text, for_each_jsonl_value, parse_timestamp_to_ms, truncate_summary, TITLE_MAX_CHARS,
+-    extract_text, for_each_jsonl_value, parse_timestamp_to_ms, truncate_summary, ScanStatus,
+-    TITLE_MAX_CHARS,
 +    extract_text, for_each_jsonl_value, for_each_jsonl_value_bytes, parse_timestamp_to_ms,
-+    truncate_summary, TITLE_MAX_CHARS,
++    truncate_summary, ScanStatus, TITLE_MAX_CHARS,
  };
  
  #[derive(Debug, Deserialize)]
-@@ -70,57 +71,82 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
+@@ -75,57 +75,82 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
      }
      let mut messages = Vec::new();
  
@@ -1805,12 +2523,13 @@ index ddc04132..c95cdda0 100644
  pub fn delete_session(root: &Path, path: &Path, session_id: &str) -> Result<bool, String> {
      if !path.starts_with(root) {
          return Err(format!(
-@@ -188,7 +214,17 @@ fn read_summary(path: &Path) -> Result<GrokSessionSummary, String> {
+@@ -204,8 +229,17 @@ fn parse_summary(path: &Path) -> Option<SessionMeta> {
  
- fn parse_summary(path: &Path) -> Option<SessionMeta> {
-     let summary = read_summary(path).ok()?;
+ fn parse_summary_with_status(path: &Path, status: &mut ScanStatus) -> Option<SessionMeta> {
+     let text = status.record(std::fs::read_to_string(path))?;
+-    let summary: GrokSessionSummary = serde_json::from_str(&text).ok()?;
 -    let session_id = summary.info.id;
-+    summary_meta(&summary, path)
++    parse_summary_text(&text, path)
 +}
 +
 +/// 从 summary.json 文本构建会话元数据（纯函数，供远端复用）。
@@ -1824,7 +2543,7 @@ index ddc04132..c95cdda0 100644
      let title = summary
          .generated_title
          .as_deref()
-@@ -217,7 +253,7 @@ fn parse_summary(path: &Path) -> Option<SessionMeta> {
+@@ -234,7 +268,7 @@ fn parse_summary_with_status(path: &Path, status: &mut ScanStatus) -> Option<Ses
          session_id: session_id.clone(),
          title,
          summary: session_summary,
@@ -1834,7 +2553,7 @@ index ddc04132..c95cdda0 100644
          last_active_at,
          source_path: Some(path.to_string_lossy().to_string()),
 diff --git a/src-tauri/src/session_manager/providers/hermes.rs b/src-tauri/src/session_manager/providers/hermes.rs
-index 4022b1b8..a16a5efa 100644
+index ecf65fc..e6b1fab 100644
 --- a/src-tauri/src/session_manager/providers/hermes.rs
 +++ b/src-tauri/src/session_manager/providers/hermes.rs
 @@ -11,6 +11,7 @@ use crate::session_manager::{SessionMessage, SessionMeta};
@@ -1843,9 +2562,9 @@ index 4022b1b8..a16a5efa 100644
  use super::utils::for_each_jsonl_value;
 +use super::utils::for_each_jsonl_value_bytes;
  use super::utils::{
-     extract_text, parse_timestamp_to_ms, read_head_tail_lines, truncate_summary, TITLE_MAX_CHARS,
- };
-@@ -203,7 +204,7 @@ fn decode_content(raw: &str) -> String {
+     extract_text, parse_timestamp_to_ms, read_head_tail_lines, truncate_summary, ScanStatus,
+     TITLE_MAX_CHARS,
+@@ -276,7 +277,7 @@ fn decode_content(raw: &str) -> String {
      }
  }
  
@@ -1854,7 +2573,7 @@ index 4022b1b8..a16a5efa 100644
      let obj = row.as_object()?;
  
      let session_id = obj.get("id").and_then(Value::as_str)?.to_string();
-@@ -551,6 +552,34 @@ pub(crate) fn parse_sqlite_source(source: &str) -> Option<(PathBuf, String)> {
+@@ -672,6 +673,34 @@ pub(crate) fn parse_sqlite_source(source: &str) -> Option<(PathBuf, String)> {
      Some((db_path, session_id))
  }
  
@@ -1888,11 +2607,11 @@ index 4022b1b8..a16a5efa 100644
 +
  // ── JSONL scanning ──────────────────────────────────────────────────
  
- fn scan_sessions_jsonl() -> Vec<SessionMeta> {
-@@ -597,7 +626,15 @@ fn jsonl_message(value: &Value) -> Option<(&str, String)> {
- fn parse_jsonl_session(path: &Path) -> Option<SessionMeta> {
+ fn scan_sessions_jsonl(status: &mut ScanStatus) -> Vec<SessionMeta> {
+@@ -716,7 +745,15 @@ fn parse_jsonl_session(path: &Path) -> Option<SessionMeta> {
+ fn parse_jsonl_session_with_status(path: &Path, status: &mut ScanStatus) -> Option<SessionMeta> {
      // Read head (metadata + first user message) and tail (last timestamp + last message)
-     let (head, tail) = read_head_tail_lines(path, 30, 10).ok()?;
+     let (head, tail) = status.record(read_head_tail_lines(path, 30, 10))?;
 +    parse_jsonl_session_lines(path, head, tail)
 +}
  
@@ -1905,7 +2624,7 @@ index 4022b1b8..a16a5efa 100644
      let mut first_user_msg: Option<String> = None;
      let mut first_ts: Option<i64> = None;
      let mut last_ts: Option<i64> = None;
-@@ -716,9 +753,16 @@ fn parse_jsonl_session(path: &Path) -> Option<SessionMeta> {
+@@ -835,9 +872,16 @@ fn parse_jsonl_session_with_status(path: &Path, status: &mut ScanStatus) -> Opti
  ///
  /// 字段名按 SQLite 同构推断（`tool_calls` / `tool_call_id`，待核实）。
  pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
@@ -1923,7 +2642,7 @@ index 4022b1b8..a16a5efa 100644
          // Support both flat messages and nested {type:"message", message:{...}} format
          let (msg, base, ts_val) = if value.get("type").and_then(Value::as_str) == Some("message") {
              let Some(msg) = value.get("message") else {
-@@ -777,10 +821,10 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
+@@ -896,10 +940,10 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
              messages.push(message);
          }
          Ok(())
@@ -1936,11 +2655,104 @@ index 4022b1b8..a16a5efa 100644
  }
  
  /// Delete a Hermes JSONL session file.
+diff --git a/src-tauri/src/session_manager/providers/kimi.rs b/src-tauri/src/session_manager/providers/kimi.rs
+index 76afb08..3e469e9 100644
+--- a/src-tauri/src/session_manager/providers/kimi.rs
++++ b/src-tauri/src/session_manager/providers/kimi.rs
+@@ -52,37 +52,45 @@ fn scan(home: &Path) -> Vec<SessionMeta> {
+             }
+             let id = entry.file_name().to_string_lossy().into_owned();
+             let command = resume_command(home, &id);
+-            sessions.push(SessionMeta {
+-                provider_id: "kimi".into(),
+-                session_id: id,
+-                title: state
+-                    .get("title")
+-                    .and_then(Value::as_str)
+-                    .map(str::to_owned),
+-                summary: state
+-                    .get("lastPrompt")
+-                    .and_then(Value::as_str)
+-                    .map(|text| text.chars().take(200).collect()),
+-                project_dir: state
+-                    .get("cwd")
+-                    .or_else(|| state.get("workDir"))
+-                    .or_else(|| state.pointer("/custom/cwd"))
+-                    .and_then(Value::as_str)
+-                    .map(str::to_owned),
+-                created_at: state
+-                    .get("createdAt")
+-                    .and_then(utils::parse_timestamp_to_ms),
+-                last_active_at: state
+-                    .get("updatedAt")
+-                    .and_then(utils::parse_timestamp_to_ms),
+-                source_path: Some(wire.to_string_lossy().into_owned()),
+-                resume_command: command,
+-            });
++            let mut meta = meta_from_state(&id, &state);
++            meta.resume_command = command;
++            meta.source_path = Some(wire.to_string_lossy().into_owned());
++            sessions.push(meta);
+         }
+     }
+     sessions
+ }
+ 
++/// 远端复用：从 state.json 解析会话元数据（纯函数；source_path/resume 由调用方补）。
++pub(crate) fn meta_from_state(id: &str, state: &Value) -> SessionMeta {
++    SessionMeta {
++        provider_id: "kimi".into(),
++        session_id: id.to_string(),
++        title: state
++            .get("title")
++            .and_then(Value::as_str)
++            .map(str::to_owned),
++        summary: state
++            .get("lastPrompt")
++            .and_then(Value::as_str)
++            .map(|text| text.chars().take(200).collect()),
++        project_dir: state
++            .get("cwd")
++            .or_else(|| state.get("workDir"))
++            .or_else(|| state.pointer("/custom/cwd"))
++            .and_then(Value::as_str)
++            .map(str::to_owned),
++        created_at: state
++            .get("createdAt")
++            .and_then(utils::parse_timestamp_to_ms),
++        last_active_at: state
++            .get("updatedAt")
++            .and_then(utils::parse_timestamp_to_ms),
++        source_path: None,
++        resume_command: None,
++    }
++}
++
+ fn resume_command(home: &Path, id: &str) -> Option<String> {
+     if !is_valid_session_id(id) {
+         return None;
+@@ -176,9 +184,14 @@ fn active_records(records: &[(utils::JsonlSpan, Value)]) -> Result<Vec<usize>, S
+ }
+ 
+ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
++    let content = fs::read(path).map_err(|error| error.to_string())?;
++    load_messages_from_content(&content)
++}
++
++/// 远端复用：从完整 wire.jsonl 文本解析消息（纯函数，行区间口径一致）。
++pub fn load_messages_from_content(content: &[u8]) -> Result<Vec<SessionMessage>, String> {
+     let mut records = Vec::new();
+-    let file = fs::File::open(path).map_err(|error| error.to_string())?;
+-    let mut lines = utils::LineSpans::new(std::io::BufReader::new(file));
++    let mut lines = utils::LineSpans::new(std::io::Cursor::new(content));
+     while let Some(line) = lines.next_line().map_err(|error| error.to_string())? {
+         // Keep physical line positions for agent.switched base.line, including malformed tails.
+         records.push((
 diff --git a/src-tauri/src/session_manager/providers/mcode.rs b/src-tauri/src/session_manager/providers/mcode.rs
-index 09be532f..85aba8c7 100644
+index 6fc8fba..83b8a42 100644
 --- a/src-tauri/src/session_manager/providers/mcode.rs
 +++ b/src-tauri/src/session_manager/providers/mcode.rs
-@@ -33,6 +33,81 @@ pub fn scan_sessions() -> Vec<SessionMeta> {
+@@ -39,6 +39,81 @@ pub(crate) fn scan_sessions_with_status(status: &mut ScanStatus) -> Vec<SessionM
      }
  }
  
@@ -2022,7 +2834,7 @@ index 09be532f..85aba8c7 100644
  fn scan(conn: &Connection, data_dir: &Path) -> rusqlite::Result<Vec<SessionMeta>> {
      #[cfg(not(windows))]
      let command = format!(
-@@ -44,12 +119,7 @@ fn scan(conn: &Connection, data_dir: &Path) -> rusqlite::Result<Vec<SessionMeta>
+@@ -50,12 +125,7 @@ fn scan(conn: &Connection, data_dir: &Path) -> rusqlite::Result<Vec<SessionMeta>
          "$env:MINIMAX_DATA_DIR = '{}'; mcode",
          data_dir.to_string_lossy().replace('\'', "''")
      );
@@ -2036,7 +2848,7 @@ index 09be532f..85aba8c7 100644
      let rows = query.query_map([], |row| {
          let id: String = row.get(0)?;
          Ok(SessionMeta {
-@@ -79,21 +149,7 @@ pub fn load_messages(source: &str) -> Result<Vec<SessionMessage>, String> {
+@@ -85,21 +155,7 @@ pub fn load_messages(source: &str) -> Result<Vec<SessionMessage>, String> {
  }
  
  fn read_messages(conn: &Connection, id: &str) -> rusqlite::Result<Vec<SessionMessage>> {
@@ -2059,20 +2871,8 @@ index 09be532f..85aba8c7 100644
      let rows = query.query_map([id], |row| {
          let data: String = row.get(1)?;
          let value: Value = serde_json::from_str(&data).unwrap_or_default();
-diff --git a/src-tauri/src/session_manager/providers/mod.rs b/src-tauri/src/session_manager/providers/mod.rs
-index cea933d8..8ef4093e 100644
---- a/src-tauri/src/session_manager/providers/mod.rs
-+++ b/src-tauri/src/session_manager/providers/mod.rs
-@@ -10,6 +10,6 @@ pub mod opencode;
- mod opencode_blocks;
- pub mod pi;
- mod pi_blocks;
--mod utils;
-+pub(crate) mod utils;
- 
- pub mod mcode;
 diff --git a/src-tauri/src/session_manager/providers/openclaw.rs b/src-tauri/src/session_manager/providers/openclaw.rs
-index 7345e5b5..74ad4490 100644
+index 1656d2e..bc485f9 100644
 --- a/src-tauri/src/session_manager/providers/openclaw.rs
 +++ b/src-tauri/src/session_manager/providers/openclaw.rs
 @@ -12,8 +12,8 @@ use crate::{
@@ -2080,13 +2880,13 @@ index 7345e5b5..74ad4490 100644
  use super::utils::for_each_jsonl_value;
  use super::utils::{
 -    extract_text, parse_timestamp_to_ms, path_basename, read_head_tail_lines, truncate_summary,
--    TITLE_MAX_CHARS,
+-    ScanStatus, TITLE_MAX_CHARS,
 +    extract_text, for_each_jsonl_value_bytes, parse_timestamp_to_ms, path_basename,
-+    read_head_tail_lines, truncate_summary, TITLE_MAX_CHARS,
++    read_head_tail_lines, truncate_summary, ScanStatus, TITLE_MAX_CHARS,
  };
  
  const PROVIDER_ID: &str = "openclaw";
-@@ -85,6 +85,17 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
+@@ -78,6 +78,17 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
      Ok(transcript.finish())
  }
  
@@ -2104,7 +2904,7 @@ index 7345e5b5..74ad4490 100644
  pub fn delete_session(_root: &Path, path: &Path, session_id: &str) -> Result<bool, String> {
      let meta = parse_session(path, None).ok_or_else(|| {
          format!(
-@@ -120,17 +131,21 @@ pub fn delete_session(_root: &Path, path: &Path, session_id: &str) -> Result<boo
+@@ -113,17 +124,21 @@ pub fn delete_session(_root: &Path, path: &Path, session_id: &str) -> Result<boo
  /// Returns an empty map if the file does not exist or cannot be parsed.
  fn load_display_names(sessions_dir: &Path) -> HashMap<String, String> {
      let index_path = sessions_dir.join("sessions.json");
@@ -2132,10 +2932,10 @@ index 7345e5b5..74ad4490 100644
          if let (Some(id), Some(name)) = (
              entry.get("sessionId").and_then(Value::as_str),
              entry.get("displayName").and_then(Value::as_str),
-@@ -148,7 +163,16 @@ fn parse_session(
-     display_names: Option<&HashMap<String, String>>,
+@@ -149,7 +164,16 @@ fn parse_session_with_status(
+     status: &mut ScanStatus,
  ) -> Option<SessionMeta> {
-     let (head, tail) = read_head_tail_lines(path, 10, 30).ok()?;
+     let (head, tail) = status.record(read_head_tail_lines(path, 10, 30))?;
 +    parse_session_lines(path, head, tail, display_names)
 +}
  
@@ -2150,13 +2950,15 @@ index 7345e5b5..74ad4490 100644
      let mut cwd: Option<String> = None;
      let mut created_at: Option<i64> = None;
 diff --git a/src-tauri/src/session_manager/providers/opencode.rs b/src-tauri/src/session_manager/providers/opencode.rs
-index 01c77fc3..8a495878 100644
+index 6ee5b48..300fcb0 100644
 --- a/src-tauri/src/session_manager/providers/opencode.rs
 +++ b/src-tauri/src/session_manager/providers/opencode.rs
-@@ -138,6 +138,179 @@ pub(crate) fn parse_sqlite_source(source: &str) -> Option<(PathBuf, String)> {
+@@ -172,8 +172,180 @@ pub(crate) fn parse_sqlite_source(source: &str) -> Option<(PathBuf, String)> {
      Some((db_path, session_id))
  }
  
+-#[cfg(test)]
+-fn scan_sessions_sqlite() -> Vec<SessionMeta> {
 +/// 远端 SQLite 行 → 会话元数据（远端 sqlite-helper 返回的 JSON 行）。
 +/// 列与本机 `parse_sqlite_session_row` 的 SELECT 一致（id/title/directory/time_created/time_updated）。
 +pub(crate) fn opencode_row_to_session_meta(row: &Value, db_display: &str) -> Option<SessionMeta> {
@@ -2330,161 +3132,170 @@ index 01c77fc3..8a495878 100644
 +    messages
 +}
 +
- fn scan_sessions_sqlite() -> Vec<SessionMeta> {
-     let db_path = get_opencode_db_path();
-     if !db_path.exists() {
++#[cfg(test)]fn scan_sessions_sqlite() -> Vec<SessionMeta> {
+     scan_sessions_sqlite_with_status(&mut ScanStatus::default())
+ }
+ 
 diff --git a/src-tauri/src/session_manager/providers/pi.rs b/src-tauri/src/session_manager/providers/pi.rs
-index 0750e6fc..f1f9081c 100644
+index 2345e63..fd0ff88 100644
 --- a/src-tauri/src/session_manager/providers/pi.rs
 +++ b/src-tauri/src/session_manager/providers/pi.rs
-@@ -9,7 +9,7 @@ use serde_json::Value;
- use crate::session_manager::{SessionMessage, SessionMeta};
+@@ -10,6 +10,7 @@ use crate::session_manager::{SessionMessage, SessionMeta};
  
  use super::pi_blocks::PiTranscript;
--use super::utils::for_each_jsonl_value;
-+use super::utils::LineSpans;
+ use super::utils::for_each_jsonl_value;
++use super::utils::for_each_jsonl_value_bytes;
  use super::utils::{
-     extract_text, parse_timestamp_to_ms, path_basename, truncate_summary, TITLE_MAX_CHARS,
- };
-@@ -327,10 +327,32 @@ fn parse_session(path: &Path) -> Result<SessionMeta, String> {
-         .to_str()
-         .ok_or_else(|| "Pi session path is not valid UTF-8".to_string())?
-         .to_string();
-+    let tree = read_tree(&source)?;
-+    Ok(session_meta_from_tree(path, &tree, source_path))
+     extract_text, parse_timestamp_to_ms, path_basename, truncate_summary, ScanStatus,
+     TITLE_MAX_CHARS,
+@@ -477,6 +478,15 @@ fn read_tree_with_status(
+             .inspect_err(|_| status.incomplete = true)
+             .map_err(|error| format!("Failed to open {label} session: {error}"))?,
+     );
++    build_tree_with_status(d, reader, status)
 +}
 +
-+/// 从原始文本解析 Pi 会话元数据（远端：读回文本后调用，不做本机 canonicalize）。
++fn build_tree_with_status(
++    d: &Dialect,
++    reader: impl BufRead,
++    status: &mut ScanStatus,
++) -> Result<SessionTree, String> {
++    let label = d.label;
+     let mut header = None;
+     let mut parents = HashMap::<String, (Option<String>, usize)>::new();
+     let mut latest_id = None;
+@@ -934,6 +944,126 @@ fn collect_child_session_files(dir: &Path, output: &mut Vec<PathBuf>) {
+     }
+ }
+ 
++
++// ─── 远端复用：从「内容」解析（不碰本机文件与 session 根） ───────────────
++
++/// 从文本构建 Pi 会话树（远端用）。
++pub(crate) fn read_tree_from_str(content: &str) -> Result<SessionTree, String> {
++    read_tree_from_str_with(&PI, content)
++}
++
++/// 远端复用：按方言从文本构建会话树（纯函数）。
++pub(crate) fn read_tree_from_str_with(
++    d: &Dialect,
++    content: &str,
++) -> Result<SessionTree, String> {
++    build_tree_with_status(
++        d,
++        std::io::Cursor::new(content.as_bytes()),
++        &mut ScanStatus::default(),
++    )
++}
++
++/// 从 Pi 会话**内容**解析消息（纯函数，供远端复用：树与正文都从同一份内容得出）。
++pub(crate) fn parse_messages_from_content(content: &str) -> Result<Vec<SessionMessage>, String> {
++    parse_messages_from_content_with(&PI, content)
++}
++
++/// 远端复用：按方言从内容解析消息（纯函数）。
++pub(crate) fn parse_messages_from_content_with(
++    d: &Dialect,
++    content: &str,
++) -> Result<Vec<SessionMessage>, String> {
++    let label = d.label;
++    if (content.len() as u64) > MAX_SESSION_BYTES {
++        return Err(format!(
++            "{label} session exceeds the {MAX_SESSION_BYTES}-byte safety limit"
++        ));
++    }
++    let tree = read_tree_from_str_with(d, content)?;
++    let mut transcript = PiTranscript::new();
++    let mut saw_header = false;
++    let mut entry_index = 0usize;
++    let mut legacy_previous_id = None;
++    for_each_jsonl_value_bytes(content.as_bytes(), |span, mut value| {
++        if !saw_header {
++            if value.get("type").and_then(Value::as_str) == Some("session") {
++                saw_header = true;
++            }
++            return Ok(());
++        }
++        entry_index += 1;
++        if entry_index > MAX_TREE_ENTRIES {
++            return Err(format!(
++                "{label} session exceeds the {MAX_TREE_ENTRIES}-entry safety limit"
++            ));
++        }
++        let Some((id, _)) = entry_identity(
++            &value,
++            tree.header.version,
++            entry_index,
++            legacy_previous_id.as_deref(),
++        ) else {
++            return Ok(());
++        };
++        legacy_previous_id = Some(id.clone());
++        if tree.active_entry_indexes.contains(&entry_index) {
++            if d.model_selector {
++                split_model_selector(&mut value);
++            }
++            transcript.push_entry(&value, span, Some(id));
++        }
++        Ok(())
++    })
++    .map_err(|error| error.replace("session file", &format!("{label} session")))?;
++    Ok(transcript.finish())
++}
++
++/// 从文本解析 Pi 会话元数据（远端：读回文本后调用，不做本机 canonicalize）。
 +pub(crate) fn parse_session_from_content(
 +    path: &Path,
 +    content: &str,
 +) -> Result<SessionMeta, String> {
-+    let tree = read_tree_from_str(content)?;
-+    Ok(session_meta_from_tree(
-+        path,
-+        &tree,
-+        path.to_string_lossy().to_string(),
-+    ))
++    parse_session_from_content_with(&PI, path, content)
 +}
 +
-+fn session_meta_from_tree(
++/// 远端复用：按方言从内容解析会话元数据（纯函数）。
++pub(crate) fn parse_session_from_content_with(
++    d: &Dialect,
 +    path: &Path,
-+    tree: &SessionTree,
-+    source_path: String,
-+) -> SessionMeta {
-     let SessionTree {
-         header, summary, ..
--    } = read_tree(&source)?;
--    let title = summary.explicit_name.flatten().or_else(|| {
++    content: &str,
++) -> Result<SessionMeta, String> {
++    let tree = read_tree_from_str_with(d, content)?;
++    let source_path = path.to_string_lossy().to_string();
++    let SessionTree {
++        header, summary, ..
 +    } = tree;
-+    let title = summary.explicit_name.clone().flatten().or_else(|| {
-         summary
-             .first_user_message
-             .as_deref()
-@@ -343,9 +365,9 @@ fn parse_session(path: &Path) -> Result<SessionMeta, String> {
-         .as_deref()
-         .map(|message| truncate_summary(message, 160))
-         .filter(|message| !message.is_empty());
--    Ok(SessionMeta {
-+    SessionMeta {
-         provider_id: PROVIDER_ID.to_string(),
--        session_id: header.id,
-+        session_id: header.id.clone(),
-         title,
-         summary: summary_text,
-         project_dir: (!header.cwd.trim().is_empty()).then(|| header.cwd.clone()),
-@@ -356,7 +378,7 @@ fn parse_session(path: &Path) -> Result<SessionMeta, String> {
-             "pi --session {}",
-             crate::session_manager::terminal::shell_escape(&source_path)
-         )),
--    })
-+    }
- }
- 
- fn read_tree(path: &Path) -> Result<SessionTree, String> {
-@@ -364,6 +386,15 @@ fn read_tree(path: &Path) -> Result<SessionTree, String> {
-     let reader = BufReader::new(
-         File::open(path).map_err(|error| format!("Failed to open Pi session: {error}"))?,
-     );
-+    build_tree(reader)
++    let title = summary.explicit_name.flatten().or_else(|| {
++        summary
++            .first_user_message
++            .as_deref()
++            .map(|message| truncate_summary(message, TITLE_MAX_CHARS))
++            .filter(|message| !message.is_empty())
++            .or_else(|| path_basename(&header.cwd))
++    });
++    let summary_text = summary
++        .last_message
++        .as_deref()
++        .map(|message| truncate_summary(message, 160))
++        .filter(|message| !message.is_empty());
++    Ok(SessionMeta {
++        provider_id: d.provider_id.to_string(),
++        session_id: header.id,
++        title,
++        summary: summary_text,
++        project_dir: (!header.cwd.trim().is_empty()).then(|| header.cwd.clone()),
++        created_at: header.timestamp,
++        last_active_at: summary.last_active_at.or(header.timestamp),
++        resume_command: Some((d.resume_command)(&source_path)?),
++        source_path: Some(source_path),
++    })
 +}
 +
-+/// 从文本构建 Pi 会话树（远端用）。
-+pub(crate) fn read_tree_from_str(content: &str) -> Result<SessionTree, String> {
-+    build_tree(std::io::Cursor::new(content.as_bytes()))
-+}
-+
-+fn build_tree(reader: impl std::io::BufRead) -> Result<SessionTree, String> {
-     let mut header = None;
-     let mut parents = HashMap::<String, (Option<String>, usize)>::new();
-     let mut latest_id = None;
-@@ -471,11 +502,34 @@ fn update_session_summary(summary: &mut SessionSummary, value: &Value) {
- 
- fn read_active_messages(path: &Path, tree: &SessionTree) -> Result<Vec<SessionMessage>, String> {
-     validate_file_size(path)?;
-+    let reader = BufReader::new(
-+        File::open(path).map_err(|error| format!("Failed to open Pi session: {error}"))?,
-+    );
-+    read_active_messages_from_reader(reader, tree)
-+        .map_err(|error| error.replace("Pi session", "session file"))
-+}
-+
-+/// 从会话文件**内容**解析消息（纯函数，供远端复用：树与正文都从同一份内容得出）。
-+pub(crate) fn parse_messages_from_content(content: &str) -> Result<Vec<SessionMessage>, String> {
-+    let tree = read_tree_from_str(content)?;
-+    if (content.len() as u64) > MAX_SESSION_BYTES {
-+        return Err(format!(
-+            "Pi session exceeds the {MAX_SESSION_BYTES}-byte safety limit"
-+        ));
-+    }
-+    read_active_messages_from_reader(std::io::Cursor::new(content.as_bytes()), &tree)
-+}
-+
-+/// 逐行推进正文（文件版与内容版共用；口径与 `for_each_jsonl_value` 一致）。
-+fn read_active_messages_from_reader(
-+    reader: impl std::io::BufRead,
-+    tree: &SessionTree,
-+) -> Result<Vec<SessionMessage>, String> {
-     let mut transcript = PiTranscript::new();
-     let mut saw_header = false;
-     let mut entry_index = 0usize;
-     let mut legacy_previous_id = None;
--    for_each_jsonl_value(path, |span, value| {
-+    let mut collect = |span: super::utils::JsonlSpan, value: Value| -> Result<(), String> {
-         if !saw_header {
-             if value.get("type").and_then(Value::as_str) == Some("session") {
-                 saw_header = true;
-@@ -501,8 +555,23 @@ fn read_active_messages(path: &Path, tree: &SessionTree) -> Result<Vec<SessionMe
-             transcript.push_entry(&value, span, Some(id));
-         }
-         Ok(())
--    })
--    .map_err(|error| error.replace("session file", "Pi session"))?;
-+    };
-+    // 文件版与内容版只是数据源不同，逐行口径一致
-+    let mut lines = LineSpans::new(reader);
-+    while let Some(line) = lines
-+        .next_line()
-+        .map_err(|error| format!("Failed to read Pi session: {error}"))?
-+    {
-+        let bytes = line.bytes.trim_ascii();
-+        if bytes.is_empty() {
-+            continue;
-+        }
-+        let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
-+            continue;
-+        };
-+        collect(line.span, value)?;
-+    }
-+    drop(collect);
-     Ok(transcript.finish())
- }
- 
+ #[cfg(test)]
+ mod tests {
+     use super::*;
 diff --git a/src-tauri/src/session_manager/providers/utils.rs b/src-tauri/src/session_manager/providers/utils.rs
-index 07525503..034087f7 100644
+index 3d5f70f..4f522af 100644
 --- a/src-tauri/src/session_manager/providers/utils.rs
 +++ b/src-tauri/src/session_manager/providers/utils.rs
-@@ -309,10 +309,26 @@ impl<R: BufRead> LineSpans<R> {
+@@ -375,10 +375,26 @@ impl<R: BufRead> LineSpans<R> {
  /// 回调返回 `Err` 时立即停止并向上传递。
  pub fn for_each_jsonl_value(
      path: &Path,
@@ -2513,13 +3324,64 @@ index 07525503..034087f7 100644
      while let Some(line) = lines
          .next_line()
          .map_err(|e| format!("Failed to read session file: {e}"))?
+diff --git a/src-tauri/src/session_manager/providers/workbuddy.rs b/src-tauri/src/session_manager/providers/workbuddy.rs
+index 16bcc26..0e54d9d 100644
+--- a/src-tauri/src/session_manager/providers/workbuddy.rs
++++ b/src-tauri/src/session_manager/providers/workbuddy.rs
+@@ -27,7 +27,7 @@ use super::blocks::{
+     ToolSource,
+ };
+ use super::utils::{
+-    for_each_jsonl_value, parse_timestamp_to_ms, truncate_summary, TITLE_MAX_CHARS,
++    for_each_jsonl_value, for_each_jsonl_value_bytes, parse_timestamp_to_ms, truncate_summary, TITLE_MAX_CHARS,
+ };
+ 
+ pub(crate) fn projects_dir() -> PathBuf {
+@@ -155,6 +155,12 @@ fn user_prompt(record: &Value) -> Option<String> {
+ }
+ 
+ fn parse_session(path: &Path) -> Option<SessionMeta> {
++    let content = fs::read(path).ok()?;
++    parse_session_from_content(path, &content)
++}
++
++/// 远端复用：从完整会话文本解析元数据（纯函数）。
++pub(crate) fn parse_session_from_content(path: &Path, content: &[u8]) -> Option<SessionMeta> {
+     let mut session_id = None;
+     let mut project_dir = None;
+     let mut prompt = None;
+@@ -162,7 +168,7 @@ fn parse_session(path: &Path) -> Option<SessionMeta> {
+     let mut created_at = None;
+     let mut last_active_at = None;
+     // 会话文件不大（每轮几条），整份读一遍才能拿到最后的 ai-title 和活动时间。
+-    for_each_jsonl_value(path, |_, record| {
++    for_each_jsonl_value_bytes(content, |_, record| {
+         if session_id.is_none() {
+             session_id = record
+                 .get("sessionId")
+@@ -363,8 +369,14 @@ fn tool_status(record: &Value) -> ToolStatus {
+ }
+ 
+ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
++    let content = fs::read(path).map_err(|error| error.to_string())?;
++    load_messages_from_content(&content)
++}
++
++/// 远端复用：从完整会话文本解析消息（纯函数，行区间口径与文件版一致）。
++pub fn load_messages_from_content(content: &[u8]) -> Result<Vec<SessionMessage>, String> {
+     let mut messages = Vec::new();
+-    for_each_jsonl_value(path, |span, record| {
++    for_each_jsonl_value_bytes(content, |span, record| {
+         let ts = record.get("timestamp").and_then(parse_timestamp_to_ms);
+         let (role, blocks) = match kind(&record) {
+             "message" if role(&record) == "user" => {
 diff --git a/src-tauri/src/settings.rs b/src-tauri/src/settings.rs
-index bd5db45b..3d26c9ae 100644
+index ee7a4ad..5c700a2 100644
 --- a/src-tauri/src/settings.rs
 +++ b/src-tauri/src/settings.rs
-@@ -342,6 +342,14 @@ pub struct CodexOfficialHistoryUnifyMigration {
-     pub codex_config_dir: Option<String>,
- }
+@@ -506,6 +506,15 @@ pub struct UsageDisplaySettings {
+ /// 由 `tray::tests::languages_match_shared_fixture` 生成的 `tests/config/languages.json` 比对。
+ pub(crate) const LANGUAGES: &[&str] = &["zh", "zh-TW", "en", "de", "ja", "ko", "ru", "tr"];
  
 +/// 悬浮窗（加速球）位置（逻辑像素坐标）
 +#[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2529,10 +3391,11 @@ index bd5db45b..3d26c9ae 100644
 +    pub y: f64,
 +}
 +
++
  /// 应用设置结构
  ///
  /// 存储设备级别设置，保存在本地 `~/.cc-switch/settings.json`，不随数据库同步。
-@@ -514,6 +522,36 @@ pub struct AppSettings {
+@@ -779,6 +788,36 @@ pub struct AppSettings {
      #[serde(default, skip_serializing_if = "Option::is_none")]
      pub preferred_terminal: Option<String>,
  
@@ -2569,9 +3432,9 @@ index bd5db45b..3d26c9ae 100644
      // ===== 本机自动迁移状态 =====
      #[serde(default, skip_serializing_if = "Option::is_none")]
      pub local_migrations: Option<LocalMigrations>,
-@@ -584,6 +622,15 @@ impl Default for AppSettings {
-             backup_interval_hours: None,
+@@ -879,6 +918,15 @@ impl Default for AppSettings {
              backup_retain_count: None,
+             backup_max_total_mb: None,
              preferred_terminal: None,
 +            enable_floating_window: false,
 +            floating_window_position: None,
@@ -2585,7 +3448,7 @@ index bd5db45b..3d26c9ae 100644
              local_migrations: None,
          }
      }
-@@ -822,6 +869,30 @@ where
+@@ -1223,6 +1271,30 @@ where
      Ok(())
  }
  
@@ -2617,10 +3480,10 @@ index bd5db45b..3d26c9ae 100644
      get_settings()
          .local_migrations
 diff --git a/src-tauri/src/tray.rs b/src-tauri/src/tray.rs
-index f5d37f02..f4d33dc0 100644
+index e5ac4d1..85b890a 100644
 --- a/src-tauri/src/tray.rs
 +++ b/src-tauri/src/tray.rs
-@@ -83,6 +83,7 @@ pub struct TrayTexts {
+@@ -75,6 +75,7 @@ pub struct TrayTexts {
      pub show_main: &'static str,
      pub open_website: &'static str,
      pub lightweight_mode: &'static str,
@@ -2628,39 +3491,71 @@ index f5d37f02..f4d33dc0 100644
      pub quit: &'static str,
      /// 有应用在用路由服务时的「退出」：写明后果（客户端指回直连、路由服务停止，下次打开自动接回）。
      pub quit_stops_routing: &'static str,
-@@ -185,6 +186,7 @@ impl TrayTexts {
+@@ -212,6 +213,7 @@ impl TrayTexts {
                  show_main: "Open CC Switch",
                  open_website: "Open official website",
                  lightweight_mode: "Lightweight mode",
 +                floating_window: "Floating Widget",
                  quit: "Quit CC Switch",
                  quit_stops_routing: "Quit CC Switch (stops the routing service)",
-                 projects_label: "Projects",
-@@ -244,6 +246,7 @@ impl TrayTexts {
+                 install_update: "Restart to update to v{version}",
+@@ -282,6 +284,7 @@ impl TrayTexts {
+                 show_main: "CC Switch 열기",
+                 open_website: "공식 웹사이트 열기",
+                 lightweight_mode: "경량 모드",
++                floating_window: "플로팅 위젯",
+                 quit: "CC Switch 종료",
+                 quit_stops_routing: "CC Switch 종료 (라우팅 서비스 중지)",
+                 install_update: "재시작하여 v{version}(으)로 업데이트",
+@@ -350,6 +353,7 @@ impl TrayTexts {
+                 show_main: "CC Switch öffnen",
+                 open_website: "Offizielle Website öffnen",
+                 lightweight_mode: "Lightweight-Modus",
++                floating_window: "Schwebendes Widget",
+                 quit: "CC Switch beenden",
+                 quit_stops_routing: "CC Switch beenden (Routing-Dienst wird gestoppt)",
+                 install_update: "Neu starten und auf v{version} aktualisieren",
+@@ -420,6 +424,7 @@ impl TrayTexts {
+                 show_main: "Открыть CC Switch",
+                 open_website: "Открыть официальный сайт",
+                 lightweight_mode: "Облегчённый режим",
++                floating_window: "Плавающий виджет",
+                 quit: "Выйти из CC Switch",
+                 quit_stops_routing: "Выйти из CC Switch (служба маршрутизации остановится)",
+                 install_update: "Перезапустить и обновить до v{version}",
+@@ -488,6 +493,7 @@ impl TrayTexts {
+                 show_main: "CC Switch'i aç",
+                 open_website: "Resmî web sitesini aç",
+                 lightweight_mode: "Hafif mod",
++                floating_window: "Yüzen Bileşen",
+                 quit: "CC Switch'ten çık",
+                 quit_stops_routing: "CC Switch'ten çık (yönlendirme hizmeti durur)",
+                 install_update: "Yeniden başlat ve v{version} sürümüne güncelle",
+@@ -556,6 +562,7 @@ impl TrayTexts {
                  show_main: "CC Switch を開く",
                  open_website: "公式サイトを開く",
                  lightweight_mode: "軽量モード",
 +                floating_window: "フローティングコンポーネント",
                  quit: "CC Switch を終了",
                  quit_stops_routing: "CC Switch を終了（ルーティングサービスが停止します）",
-                 projects_label: "プロジェクト",
-@@ -303,6 +306,7 @@ impl TrayTexts {
+                 install_update: "再起動して v{version} に更新",
+@@ -626,6 +633,7 @@ impl TrayTexts {
                  show_main: "開啟 CC Switch",
                  open_website: "開啟官方網站",
                  lightweight_mode: "輕量模式",
 +                floating_window: "懸浮窗",
                  quit: "退出 CC Switch",
                  quit_stops_routing: "退出 CC Switch（路由服務會停止）",
-                 projects_label: "專案",
-@@ -359,6 +363,7 @@ impl TrayTexts {
+                 install_update: "重新啟動並更新到 v{version}",
+@@ -694,6 +702,7 @@ impl TrayTexts {
                  show_main: "打开 CC Switch",
                  open_website: "打开官方网站",
                  lightweight_mode: "轻量模式",
 +                floating_window: "悬浮窗",
                  quit: "退出 CC Switch",
                  quit_stops_routing: "退出 CC Switch（路由服务会停止）",
-                 projects_label: "项目",
-@@ -415,7 +420,8 @@ impl TrayTexts {
+                 install_update: "重启并更新到 v{version}",
+@@ -762,7 +771,8 @@ impl TrayTexts {
      }
  
      /// 按设置里的语言取文案；没设过语言（首次安装）时按系统区域，而不是固定简体。
@@ -2670,7 +3565,7 @@ index f5d37f02..f4d33dc0 100644
          let settings = crate::settings::get_settings();
          let language = match settings.language.as_deref() {
              Some(lang) => lang,
-@@ -622,13 +628,34 @@ fn format_subscription_quota(
+@@ -1052,13 +1062,34 @@ fn format_subscription_quota(
      (!lines.is_empty()).then_some(QuotaView::Lines(lines))
  }
  
@@ -2706,8 +3601,8 @@ index f5d37f02..f4d33dc0 100644
  /// 脚本结果里 `extra` 带的重置时间：Token Plan 是 JSON 的 `resetsAt`，官方订阅是原样的时间串。
  fn resets_at_from_extra(extra: Option<&str>) -> Option<String> {
      let extra = extra?.trim();
-@@ -820,7 +847,7 @@ fn managed_codex_account_id(provider: &Provider) -> Option<String> {
-     None
+@@ -1286,7 +1317,7 @@ fn claude_bound_account_id(app_type: &AppType, provider: &Provider) -> Option<St
+         .filter(|id| !id.is_empty())
  }
  
 -fn provider_uses_official_subscription(provider: &Provider) -> bool {
@@ -2715,7 +3610,7 @@ index f5d37f02..f4d33dc0 100644
      // Managed Codex uses the account-scoped path in tray_usage_source instead
      // of the CLI's app-wide subscription cache.
      if managed_codex_account_id(provider).is_some() {
-@@ -910,6 +937,25 @@ fn usage_view(
+@@ -1453,6 +1484,25 @@ fn cached_usage_view(
          .flatten()
  }
  
@@ -2740,8 +3635,8 @@ index f5d37f02..f4d33dc0 100644
 +
  // ─── 「需要路由」判定（镜像前端 `providerNeedsRouting`）──────────────────────────────
  
- const MANAGED_OAUTH_PROVIDER_TYPES: &[&str] = &["github_copilot", "codex_oauth", "xai_oauth"];
-@@ -1979,13 +2025,32 @@ fn collect_status(
+ /// 官方账号卡（同前端 `isOfficialAccount`）：Codex 早期绑定托管账号的官方卡没有 category，按身份认。
+@@ -2817,13 +2867,32 @@ fn collect_status(
  
  fn collect_model(app_state: &AppState, texts: &TrayTexts) -> Result<TrayModel, AppError> {
      let (snapshots, status) = collect_status(app_state, texts)?;
@@ -2775,7 +3670,7 @@ index f5d37f02..f4d33dc0 100644
      Ok(TrayModel { entries, status })
  }
  
-@@ -2633,6 +2698,8 @@ fn emit_switched(app: &tauri::AppHandle, app_type: &AppType, provider_id: &str)
+@@ -3980,6 +4049,8 @@ fn emit_switched(app: &tauri::AppHandle, app_type: &AppType, provider_id: &str)
      if let Err(e) = app.emit("proxy-flags-changed", event_data.clone()) {
          log::error!("发射 proxy-flags-changed 事件失败: {e}");
      }
@@ -2784,7 +3679,7 @@ index f5d37f02..f4d33dc0 100644
      if let Err(e) = app.emit("provider-switched", event_data) {
          log::error!("发射 provider-switched 事件失败: {e}");
      }
-@@ -2668,6 +2735,10 @@ pub fn handle_tray_menu_event(app: &tauri::AppHandle, event_id: &str) {
+@@ -4035,6 +4106,10 @@ pub fn handle_tray_menu_event(app: &tauri::AppHandle, event_id: &str) {
                  log::error!("打开官方网站失败: {e}");
              }
          }
@@ -2795,3 +3690,205 @@ index f5d37f02..f4d33dc0 100644
          "lightweight_mode" => {
              if crate::lightweight::is_lightweight_mode() {
                  if let Err(e) = crate::lightweight::exit_lightweight_mode(app) {
+diff --git a/src-tauri/src/window_fit.rs b/src-tauri/src/window_fit.rs
+index 42bfd97..770c8b0 100644
+--- a/src-tauri/src/window_fit.rs
++++ b/src-tauri/src/window_fit.rs
+@@ -268,11 +268,12 @@ mod tests {
+     #[test]
+     fn undersized_dimensions_with_shadow_insets_still_recover() {
+         let (minimum, default) = windows_size_bounds(1.25, PhysicalSize::new(20, 11));
+-        assert_eq!(default, PhysicalSize::new(1395, 824));
++        // 主窗口最小宽度 920：920*1.25 + 20 = 1170
++        assert_eq!(default, PhysicalSize::new(1170, 824));
+         for (width, height, expected_width, expected_height) in [
+-            (180, 30, 1395, 824),
+-            (0, 0, 1395, 824),
+-            (1249, 900, 1395, 900),
++            (180, 30, 1170, 824),
++            (0, 0, 1170, 824),
++            (1149, 900, 1170, 900),
+             (1500, 799, 1500, 824),
+         ] {
+             for position in [Some(PhysicalPosition::new(100, 100)), None] {
+@@ -443,14 +444,15 @@ mod tests {
+     fn logical_bounds_account_for_dpi_and_window_frame() {
+         let frame = PhysicalSize::new(16, 39);
+         let (minimum, default) = windows_size_bounds(1.5, frame);
+-        assert_eq!(minimum, PhysicalSize::new(1500, 960));
+-        assert_eq!(default, PhysicalSize::new(1666, 1014));
++        // 本补丁层把主窗口最小宽度调到 920（tauri.windows.conf.json）
++        assert_eq!(minimum, PhysicalSize::new(1380, 960));
++        assert_eq!(default, PhysicalSize::new(1396, 1014));
+         assert_eq!(
+             fit_into(geometry(100, 100, 180, 30), WORK, minimum, default),
+-            Some(geometry(100, 18, 1666, 1014))
++            Some(geometry(100, 18, 1396, 1014))
+         );
+         assert_eq!(
+-            fit_into(geometry(100, 18, 1666, 1014), WORK, minimum, default),
++            fit_into(geometry(100, 18, 1396, 1014), WORK, minimum, default),
+             None
+         );
+     }
+diff --git a/src-tauri/src/workbuddy_config.rs b/src-tauri/src/workbuddy_config.rs
+index a435222..30a3a17 100644
+--- a/src-tauri/src/workbuddy_config.rs
++++ b/src-tauri/src/workbuddy_config.rs
+@@ -110,7 +110,13 @@ pub(crate) fn get_providers() -> Result<IndexMap<String, Value>, AppError> {
+ }
+ 
+ fn providers_at(path: &Path) -> Result<IndexMap<String, Value>, AppError> {
+-    let document = read(path)?;
++    providers_from_document(&read(path)?)
++}
++
++/// 远端复用：把 models.json 文档按归属还原成供应商配置（纯函数）。
++pub(crate) fn providers_from_document(
++    document: &Map<String, Value>,
++) -> Result<IndexMap<String, Value>, AppError> {
+     let mut grouped: IndexMap<String, Vec<Map<String, Value>>> = IndexMap::new();
+     for model in models_of(&document)? {
+         let (Some(owner), Some(object)) = (owner_of(model), model.as_object()) else {
+@@ -256,9 +262,35 @@ fn is_blank(value: &Value) -> bool {
+     }
+ }
+ 
++/// 远端复用：解析 models.json 文本（纯函数，语义同 [`read`]）。
++pub(crate) fn parse_models_text(text: &str) -> Result<Map<String, Value>, AppError> {
++    let text = text.trim_start_matches('\u{feff}').trim();
++    if text.is_empty() {
++        return Ok(Map::new());
++    }
++    match serde_json::from_str::<Value>(text)
++        .map_err(|e| AppError::Config(format!("Invalid WorkBuddy models.json: {e}")))?
++    {
++        Value::Object(map) => Ok(map),
++        Value::Array(models) => {
++            let mut map = Map::new();
++            map.insert("models".into(), Value::Array(models));
++            Ok(map)
++        }
++        Value::Null => Ok(Map::new()),
++        _ => Err(AppError::Config(
++            "WorkBuddy models.json must be a JSON object".into(),
++        )),
++    }
++}
++
+ /// 替换（`Some`）或移除（`None`）一个供应商的全部条目，其余条目和顶层字段原样保留。
+-fn update(path: &Path, id: &str, config: Option<&Value>) -> Result<(), AppError> {
+-    let mut document = read(path)?;
++/// 返回是否发生了改动（纯函数）。
++pub(crate) fn apply_provider_entries(
++    document: &mut Map<String, Value>,
++    id: &str,
++    config: Option<&Value>,
++) -> Result<bool, AppError> {
+     let existing = models_of(&document)?.to_vec();
+     let removed_ids: Vec<String> = existing
+         .iter()
+@@ -278,7 +310,7 @@ fn update(path: &Path, id: &str, config: Option<&Value>) -> Result<(), AppError>
+         .collect();
+ 
+     if config.is_none() && removed_ids.is_empty() {
+-        return Ok(());
++        return Ok(false);
+     }
+ 
+     // 同一个模型 id 在 WorkBuddy 里只能有一条；别人的条目（用户自己的或别的供应商的）不覆盖。
+@@ -320,6 +352,14 @@ fn update(path: &Path, id: &str, config: Option<&Value>) -> Result<(), AppError>
+         }
+     }
+ 
++    Ok(true)
++}
++
++fn update(path: &Path, id: &str, config: Option<&Value>) -> Result<(), AppError> {
++    let mut document = read(path)?;
++    if !apply_provider_entries(&mut document, id, config)? {
++        return Ok(());
++    }
+     if let Some(parent) = path.parent() {
+         fs::create_dir_all(parent).map_err(|e| AppError::io(parent, e))?;
+     }
+diff --git a/src-tauri/src/zcode_config.rs b/src-tauri/src/zcode_config.rs
+index da5c1d8..ccc7f00 100644
+--- a/src-tauri/src/zcode_config.rs
++++ b/src-tauri/src/zcode_config.rs
+@@ -1174,11 +1174,14 @@ fn raw_value_to_rule(id: &str, value: &Value) -> Value {
+ 
+ /// 获取所有 provider 条目（id → cc-switch 格式的 provider JSON）
+ pub fn get_providers() -> Result<Map<String, Value>, AppError> {
+-    let doc = read_zcode_provider_config()?;
+-    let mut result = Map::new();
++    Ok(providers_from_document(&read_zcode_provider_config()?))
++}
+ 
++/// 远端复用：从 provider_config.json 文档读出 CC Switch 形状的供应商（纯函数）。
++pub(crate) fn providers_from_document(doc: &Value) -> Map<String, Value> {
++    let mut result = Map::new();
+     let model_rules = doc.get("config").and_then(|c| c.get("modelConfigRules"));
+-    for rule in read_provider_rules(&doc) {
++    for rule in read_provider_rules(doc) {
+         match provider_rule_to_config(&rule, model_rules) {
+             Some((id, config)) => {
+                 let value = match serde_json::to_value(&config) {
+@@ -1195,15 +1198,15 @@ pub fn get_providers() -> Result<Map<String, Value>, AppError> {
+             }
+         }
+     }
+-
+-    Ok(result)
++    result
+ }
+ 
+-/// 设置（新增/更新）一个 provider 条目
+-///
+-/// `config` 应为 ZCodeProviderConfig 形状；解析失败时退化为从原始 JSON 摘
+-/// 最小字段（与 live.rs 的 raw fallback 对应）。
+-pub fn set_provider(id: &str, config: Value) -> Result<(), AppError> {
++/// 远端复用：在 provider_config.json 文档上 upsert 一个供应商（纯函数）。
++pub(crate) fn set_provider_in_document(
++    doc: &mut Value,
++    id: &str,
++    config: &Value,
++) -> Result<(), AppError> {
+     let typed = serde_json::from_value::<ZCodeProviderConfig>(config.clone());
+     let rule = match &typed {
+         Ok(typed) => provider_config_to_rule(id, typed),
+@@ -1211,20 +1214,32 @@ pub fn set_provider(id: &str, config: Value) -> Result<(), AppError> {
+             log::warn!(
+                 "Failed to parse ZCode provider config for '{id}', writing minimal rule: {e}"
+             );
+-            raw_value_to_rule(id, &config)
++            raw_value_to_rule(id, config)
+         }
+     };
+     let models = typed.as_ref().ok().map(|t| &t.models);
++    upsert_provider_rule(doc, id, rule, models)
++}
+ 
++/// 设置（新增/更新）一个 provider 条目
++///
++/// `config` 应为 ZCodeProviderConfig 形状；解析失败时退化为从原始 JSON 摘
++/// 最小字段（与 live.rs 的 raw fallback 对应）。
++pub fn set_provider(id: &str, config: Value) -> Result<(), AppError> {
+     let path = get_zcode_provider_config_path();
+     with_zcode_file_lock(&path, || {
+         let mut doc = read_zcode_provider_config()?;
+-        upsert_provider_rule(&mut doc, id, rule, models)?;
++        set_provider_in_document(&mut doc, id, &config)?;
+         write_zcode_provider_config_unlocked(&path, &doc)
+     })
+ }
+ 
+ /// 移除一个 provider 条目（规则 + providerOrder）
++/// 远端复用：在 provider_config.json 文档上移除一个供应商（纯函数）。
++pub(crate) fn remove_provider_in_document(doc: &mut Value, id: &str) -> bool {
++    remove_provider_rule(doc, id)
++}
++
+ pub fn remove_provider(id: &str) -> Result<(), AppError> {
+     let path = get_zcode_provider_config_path();
+     with_zcode_file_lock(&path, || {

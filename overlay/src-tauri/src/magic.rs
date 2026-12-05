@@ -15,7 +15,8 @@ use crate::floating;
 /// 它们的位置与尺寸完全由 floating 模块自己管理；交给插件恢复会得到历史错误尺寸
 /// （实测球/菜单会被恢复成 133px 宽 → 右缘与球不对齐、菜单溢出屏幕，
 /// `skip_initial_state` 拦不住）。
-pub const DENIED_WINDOW_LABELS: [&str; 3] = [
+pub const DENIED_WINDOW_LABELS: [&str; 4] = [
+    crate::tray_panel::PANEL_LABEL,
     floating::BALL_LABEL,
     floating::PANEL_LABEL,
     floating::MENU_LABEL,

@@ -1410,6 +1410,15 @@ fn app_label(app_type: &AppType) -> &'static str {
         AppType::Hermes => "Hermes",
         AppType::Pi => "Pi",
         AppType::Mcode => "MiniMax Code",
+        AppType::Kimi => "Kimi",
+        AppType::Dsh => "DSH",
+        AppType::Agy => "Antigravity",
+        AppType::Omp => "Oh My Pi",
+        AppType::Copilot => "Copilot",
+        AppType::WorkBuddy => "WorkBuddy",
+        AppType::Codebuddy => "CodeBuddy",
+        AppType::ZCode => "ZCode",
+        AppType::Qoder => "Qoder",
     }
 }
 
@@ -1616,7 +1625,7 @@ async fn build_floating_entry(state: &AppState, app_type: &AppType) -> FloatingE
         Some(active) => active,
         None => state
             .db
-            .get_proxy_config_for_app(app_type_str)
+            .get_proxy_config_for_app(app_type)
             .await
             .map(|c| c.enabled)
             .unwrap_or(false),
@@ -1656,7 +1665,7 @@ async fn build_floating_entry(state: &AppState, app_type: &AppType) -> FloatingE
             Some(provider_id) => {
                 let provider = state
                     .db
-                    .get_provider_by_id(&provider_id, app_type_str)
+                    .get_provider_by_id(&provider_id, app_type)
                     .ok()
                     .flatten();
                 match provider {
@@ -1886,12 +1895,15 @@ pub async fn get_floating_ball_target(
     let remote_route = pushed_route_for(&target.app_type);
     target.takeover_active = match remote_route {
         Some(active) => active,
-        None => state
-            .db
-            .get_proxy_config_for_app(&target.app_type)
-            .await
-            .map(|c| c.enabled)
-            .unwrap_or(false),
+        None => match <AppType as std::str::FromStr>::from_str(&target.app_type) {
+            Ok(app) => state
+                .db
+                .get_proxy_config_for_app(&app)
+                .await
+                .map(|c| c.enabled)
+                .unwrap_or(false),
+            Err(_) => false,
+        },
     };
     Ok(Some(target))
 }

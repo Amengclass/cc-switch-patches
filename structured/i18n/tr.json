@@ -1,0 +1,746 @@
+{
+  "common": {
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "localScope": "this computer",
+    "remoteScope": "the remote host",
+    "enterValidValue": "Please enter a valid value"
+  },
+  "firstRunNotice": {
+    "confirm": "Got it"
+  },
+  "provider": {
+    "importDisabledRemote": "Import from live is not supported for remote targets",
+    "noRoutingSupport": "No Routing Support"
+  },
+  "claudeCode": {
+    "noRoutingSupport": "No Routing Support"
+  },
+  "codex": {
+    "noRoutingSupport": "No Routing Support"
+  },
+  "claudeDesktop": {
+    "route": {
+      "stopBlockedByTakeover": "Other apps are still in Routing mode. Switch them back to Direct before stopping the routing service."
+    },
+    "modelMappingOffHint": "Direct mode works only when the provider accepts Claude Desktop's three role IDs (claude-sonnet-* / claude-opus-* / claude-haiku-*); for any other model name (including legacy IDs like claude-3-5-sonnet-…), select Model Mapping.",
+    "modelMappingOnHint": "Claude Desktop only accepts the three role IDs claude-sonnet-* / claude-opus-* / claude-haiku-*. In Model Mapping mode, CC Switch maps these roles to your provider's actual models and keeps local routing running while in use."
+  },
+  "notifications": {
+    "providerSaved": "Provider configuration saved",
+    "providerDeleted": "Provider deleted successfully",
+    "claudeDesktopProxyRestartRequired": "Switched successfully. Keep CC Switch running and restart Claude Desktop to apply changes.",
+    "autoImported": "Default provider created from existing configuration",
+    "appliedToClaudePlugin": "Applied to Claude plugin",
+    "removedFromClaudePlugin": "Removed from Claude plugin",
+    "openAIFormatHint": "This provider uses OpenAI-compatible format and requires the routing service to be enabled",
+    "copilotProxyHint": "GitHub Copilot as a Claude provider always requires local routing; routing automatically selects Chat Completions or Responses based on the current model."
+  },
+  "settings": {
+    "authCenter": {
+      "copilotDescription": "Manage GitHub Copilot accounts",
+      "codexOauthDescription": "Manage ChatGPT accounts",
+      "xaiOauthDescription": "Manage xAI / Grok accounts"
+    },
+    "advanced": {
+      "proxy": {
+        "enableFeature": "Show App Takeover Toggles on Main Page",
+        "enableFeatureDescription": "When enabled, per-app takeover toggles (send that app's requests through the local route) will appear at the top of the main page; a flowing border on a toggle means the routing master switch is on",
+        "enableStackModeDescription": "When on, the main-page switch for Claude Code and Codex becomes the Aggregation mode: add several providers like in OpenCode, and all their models appear in the client's model list (Codex needs a restart first). No failover. This and the local routing switch are mutually exclusive; switching sends Claude Code and Codex back to direct first",
+        "enableFailoverToggleDescription": "When enabled, the failover toggle will appear independently at the top of the main page",
+        "marqueeHint": "When the app switches at the top of the main page show a flowing border, it means the local proxy service (routing master switch) is running"
+      },
+      "rectifier": {
+        "enabledDescription": "Master switch, all rectification features will be disabled when turned off",
+        "responseGroup": "Response Rectification"
+      },
+      "logConfig": {
+        "levelHint": "Log level descriptions:"
+      },
+      "quotaDisplay": {
+        "title": "Quota Display",
+        "description": "Control how quota usage is displayed on provider cards",
+        "expanded": "Expanded Mode",
+        "expandedDescription": "When enabled: quota usage displays in a separate panel below the card (with total/used/remaining/reset time); when disabled: quota is embedded inline (e.g. '5h: 5%')"
+      }
+    },
+    "webdavSync": {
+      "description": "Sync database and skill configurations across devices via WebDAV.",
+      "remoteRootDefault": "Default: cc-switch-sync",
+      "profileDefault": "Default: default"
+    },
+    "s3Sync": {
+      "remoteRootDefault": "Default: cc-switch-sync",
+      "profileDefault": "Default: default",
+      "mutualExclusionMessageReverse": "Enabling WebDAV sync will disable the current S3 sync. Continue?",
+      "connectionOk": "S3 connection successful"
+    },
+    "appVisibility": {
+      "claudeDesc": "Anthropic Claude Code CLI",
+      "codexDesc": "OpenAI Codex CLI",
+      "geminiDesc": "Google Gemini CLI",
+      "opencodeDesc": "OpenCode CLI",
+      "showUpdateBadge": "Show Update Indicator",
+      "showUpdateBadgeDescription": "Show a green icon in the header when a new version is available. Background checks still run when disabled; you can check manually on the About page"
+    },
+    "terminal": {
+      "fallbackHint": "If the selected terminal is unavailable, the system default will be used"
+    },
+    "globalProxy": {
+      "pricingAppLabel": "App",
+      "pricingSave": "Save Pricing Defaults"
+    },
+    "section": {
+      "remoteHint": "Behavior of provider panels for SSH hosts and containers",
+      "remote": "SSH Remote Settings"
+    },
+    "configDirectoryOverride": "Configuration Directory Override (Advanced)",
+    "claudeConfigDir": "Claude Code Configuration Directory",
+    "codexConfigDir": "Codex Configuration Directory",
+    "geminiConfigDir": "Gemini Configuration Directory",
+    "grokConfigDir": "Grok Build Configuration Directory",
+    "opencodeConfigDir": "OpenCode Configuration Directory",
+    "openclawConfigDir": "OpenClaw Configuration Directory",
+    "hermesConfigDir": "Hermes Configuration Directory",
+    "piConfigDir": "Pi Configuration Directory",
+    "remoteHint": "Behavior of the provider panel for SSH remote hosts/containers",
+    "remote": {
+      "featureEnabled": {
+        "title": "Enable SSH Remote Features",
+        "description": "Enable takeover, batch apply and other enhanced features for SSH remote hosts/containers; turn off to restore native cc-switch and hide all SSH remote entries."
+      },
+      "autoImportDefault": {
+        "title": "Auto-read current config from SSH remote",
+        "description": "When enabled, the default card shows the remote machine's current app config in real time; when off, it no longer actively pulls the latest config so the UI refreshes faster.",
+        "note": "Note: this setting only applies to Claude, Codex, Gemini, Grok Build; OpenCode, OpenClaw, Hermes always follow the current app."
+      }
+    },
+    "floatingWindow": "Floating widget",
+    "enableFloatingWindow": "Enable floating window",
+    "enableFloatingWindowDescription": "Show a floating widget with each app's provider, model and usage",
+    "floatingSnapSpeed": "Snap animation speed",
+    "floatingSnapSpeedDescription": "Control the snap/open animation speed (fast or slow); select \"Off\" to skip the snap animation",
+    "floatingSnapSpeedOff": "Off",
+    "floatingSnapSpeedFast": "Fast",
+    "floatingSnapSpeedMedium": "Medium",
+    "floatingSnapSpeedSlow": "Slow",
+    "floatingLockedTitle": "Lock position",
+    "floatingLockedDesc": "When locked, the floating window cannot be dragged or auto-snap (click still opens the main window)",
+    "floatingPinTitle": "Floating window content",
+    "floatingPinDesc": "Shows this app in the floating window when selected; choose \"Follow current app\" to update automatically when switching apps",
+    "floatingPinFollow": "Follow current app",
+    "floatingOpacityTitle": "Floating window opacity",
+    "floatingOpacityDesc": "Adjust the opacity of the floating window background and border (20% ~ 100%)",
+    "floatingAutoCollapseTitle": "Edge auto-collapse",
+    "floatingAutoCollapseDesc": "Collapse to a color strip when dropped near screen edge; auto-expand on mouse hover",
+    "modifiedGithub": "Modified GitHub",
+    "modifiedAppTitle": "CC Switch Modified",
+    "modifiedVersionSuffix": "Modified"
+  },
+  "grokBuild": {
+    "advancedSectionHint": "Includes upstream format, reasoning overrides and custom User-Agent. Providers using the Chat Completions or Anthropic Messages protocol require routing takeover to be enabled."
+  },
+  "sessionManager": {
+    "reader": {
+      "path": {
+        "copyRemote": "Copy remote path"
+      },
+      "exportShort": "Export"
+    },
+    "remotePathCopied": "Remote path copied: {{path}}",
+    "whereLeadRemote": "CC Switch reads sessions from these locations on the remote target (selected host/container). ~ means the remote user's home.",
+    "resumeCopiedRemote": "Resume command copied. Run it in the matching folder on the remote host/container (a local terminal can’t resume a remote session)."
+  },
+  "console": {
+    "providerSwitchReceived": "Received provider switch event:",
+    "setupListenerFailed": "Failed to setup provider switch listener:",
+    "updateProviderFailed": "Update provider failed:",
+    "autoImportFailed": "Auto import default configuration failed:",
+    "getVersionFailed": "Failed to get version info:",
+    "loadSettingsFailed": "Failed to load settings:",
+    "getConfigPathFailed": "Failed to get config path:",
+    "getConfigDirFailed": "Failed to get config directory:",
+    "detectPortableFailed": "Failed to detect portable mode:",
+    "saveSettingsFailed": "Failed to save settings:",
+    "openConfigFolderFailed": "Failed to open config folder:",
+    "selectConfigDirFailed": "Failed to select config directory:",
+    "getDefaultConfigDirFailed": "Failed to get default config directory:"
+  },
+  "providerForm": {
+    "partnerPromotion": {
+      "code0": "code0.ai is an AI coding service platform for developers, supporting Claude Code, Codex, and Gemini. Exclusive for CC Switch users: contact support via the official website to claim free trial credits!",
+      "claudeapi": "ClaudeAPI offers special benefits for CC Switch users. Register via this link to claim test credits.",
+      "ccsub": "CCSub is a stable, affordable AI API relay — a drop-in replacement for Claude.ai & OpenAI subscriptions, with one key for all models at ~30% of direct API cost.",
+      "zetaapi": "ZetaAPI delivers real, undegraded models at as low as 35% of official pricing. Exclusive CC Switch offer: register via this link and use promo code CC-SWITCH for 10% off your first top-up!"
+    },
+    "stackLayout": {
+      "advancedHint": "Custom User-Agent and request overrides; usually no need to change."
+    },
+    "apiFormatHint": "Pick Anthropic Messages when your provider is natively an Anthropic Messages API (direct, no format conversion); pick Chat when it uses Chat Completions; pick Responses when it uses the Responses API; pick Gemini Native when it uses Gemini generateContent. Chat, Responses, and Gemini Native require routing takeover to convert to Anthropic Messages.",
+    "customUserAgentHint": "Only applies in Routing mode; replaces the User-Agent in requests forwarded to the provider API.",
+    "localProxyRequestOverridesHint": "Only applies in Routing mode; applied to the upstream request after format conversion.",
+    "fullUrlEnabled": "Full URL Mode",
+    "fullUrlDisabled": "Mark as Full URL",
+    "fullUrlHint": "💡 Enter the full request URL. This mode requires routing to be enabled, and routing will use the URL as-is without appending a path",
+    "fullUrlHintGeminiNative": "💡 In Gemini Native full URL mode, two inputs are supported: 1. official/structured Gemini URLs, which will still be normalized to the requested model and streaming method; 2. opaque custom relay URLs, which will be used mostly as-is with only query parameters appended",
+    "stackModelsHint": "These models appear in Claude Code's /model menu; picking one sends requests straight to this provider. The first one (★) is this provider's default model: while this provider is the default, Claude Code uses it at startup and for background tasks.",
+    "stackModelMakeDefault": "Make default model",
+    "fallbackModelHint": "A fallback for requests that don't clearly map to Sonnet, Opus, Fable, or Haiku. Recommended for third-party/relay endpoints—otherwise such requests (including Haiku background subtasks) are forwarded under their original Claude model name and may fail if the upstream doesn't host it. Safe to leave blank for official endpoints.",
+    "advancedOptionsHint": "Includes API format, auth field, and model mapping. Defaults work for most use cases.",
+    "fetchedModelsTitle": "Available models ({{count}})",
+    "modelAlreadyAdded": "Already added",
+    "addSelectedModels": "Add selected ({{count}})"
+  },
+  "copilot": {
+    "loggedInAccounts": "Logged in accounts",
+    "addAnotherAccount": "Add another account"
+  },
+  "codexOauth": {
+    "loginWithChatGPT": "Sign in with ChatGPT",
+    "chatgptAccount": "ChatGPT account",
+    "reauthDescription": "To match the browser-login behavior, these accounts must sign in again to restore the required login credential (id_token). Once re-authenticated they can be used for managed binding.",
+    "reauthLogin": "Re-login",
+    "loggedInAccounts": "Logged in accounts",
+    "addAnotherAccount": "Add another account"
+  },
+  "endpointTest": {
+    "noEndpoints": "No endpoints",
+    "addEndpointFailed": "Failed to add custom endpoint:",
+    "removeEndpointFailed": "Failed to remove custom endpoint:",
+    "removeFailed": "Remove failed: {{error}}",
+    "updateLastUsedFailed": "Failed to update endpoint last used time",
+    "testUnavailable": "Speed test unavailable"
+  },
+  "codexConfig": {
+    "extractFailed": "Extract failed: {{error}}",
+    "modelNameHint": "Specify the model to use, will be auto-updated in config.toml",
+    "modelName": "Model Name",
+    "upstreamModelName": "Upstream Model Name",
+    "upstreamModelNameHint": "For Chat format, enter the real upstream model here; routing converts Codex Responses requests to Chat Completions while keeping this model.",
+    "modelNamePlaceholder": "e.g., gpt-5-codex",
+    "contextWindow": "Context Window",
+    "autoCompactLimitHint": "Auto-compacts history when context reaches this token limit",
+    "modelMetadataAdvanced": "Model Metadata Advanced Options",
+    "modelMetadataAdvancedHint": "Overrides Codex metadata for unknown models; clearing a field removes the matching config.toml entry.",
+    "defaultModelNotInCatalog": "This model is not in the model mapping, so the Codex /model menu won't list it (direct requests still work).",
+    "addToModelMapping": "Add to mapping",
+    "modelMappingTitle": "Model Mapping",
+    "modelMappingHint": "Generates Codex model_catalog_json so /model can show these third-party model names; entries are saved exactly as listed. Codex must be restarted to refresh the model list after changes.",
+    "stackModelListHint": "These models appear in Codex's /model menu; picking one sends requests straight to this provider. The one marked ★ is this provider's default model: while this provider is the default, Codex uses it by default. Restart Codex after changes.",
+    "stackDefaultNotInList": "The default model {{model}} is not in the list: Codex still requests it by default, but /model won't show it.",
+    "stackAdvancedHint": "Reasoning, Anthropic-specific options, custom User-Agent and request overrides; usually no need to change.",
+    "catalogDisplayName": "Display Name",
+    "catalogModelId": "Model ID",
+    "reasoningSectionHint": "Preset providers are configured automatically; custom providers are inferred from name/URL. Override manually only when auto-detection is wrong.",
+    "advancedSectionHint": "Includes upstream format, model mapping, reasoning overrides and custom User-Agent. Providers using the Chat Completions protocol require routing takeover to be enabled."
+  },
+  "opencode": {
+    "npmPackageHint": "Select the API format for the AI service",
+    "baseUrlHint": "Custom API endpoint URL",
+    "modelsHint": "Configure available models and their display names",
+    "modelLimits": "Token Limits",
+    "limitContext": "Context",
+    "limitOutput": "Output"
+  },
+  "usage": {
+    "modelsDevAutoSync": {
+      "commonStatus": "Common models"
+    },
+    "syncStatus": {
+      "auto": "Session logs · auto scan",
+      "off": "Session logs · auto scan off",
+      "tipAuto": "Session logs are scanned every 60 seconds"
+    },
+    "refreshMenu": {
+      "off": "Auto refresh off",
+      "seconds": "{{seconds}}s"
+    },
+    "detail": {
+      "sourceSession": "Session log"
+    },
+    "refreshOff": "Off",
+    "sortedByRequests": "Sorted by requests"
+  },
+  "presetSelector": {
+    "customDescription": "Manually configure provider, requires complete configuration",
+    "officialDescription": "Official login, no API Key required"
+  },
+  "mcp": {
+    "unifiedPanel": {
+      "addServer": "Add Server",
+      "editServer": "Edit Server",
+      "deleteServer": "Delete Server",
+      "noServers": "No servers yet",
+      "noImportFound": "No MCP servers to import found. All servers are already managed by CC Switch."
+    },
+    "form": {
+      "titlePlaceholder": "my-mcp-server",
+      "noAppsWarning": "At least one app must be selected",
+      "homepagePlaceholder": "https://example.com",
+      "docsPlaceholder": "https://example.com/docs",
+      "additionalInfo": "Additional Info",
+      "jsonConfig": "Full JSON Configuration",
+      "jsonConfigOrPrefix": "Full JSON configuration or use",
+      "tomlConfigOrPrefix": "Full TOML configuration or use",
+      "jsonPlaceholder": "{\n  \"type\": \"stdio\",\n  \"command\": \"uvx\",\n  \"args\": [\"mcp-server-fetch\"]\n}",
+      "tomlPlaceholder": "type = \"stdio\"\ncommand = \"uvx\"\nargs = [\"mcp-server-fetch\"]",
+      "useWizard": "Config Wizard",
+      "syncOtherSide": "Mirror to {{target}}",
+      "syncOtherSideHint": "Apply the same settings to {{target}}; existing entries with the same id will be overwritten.",
+      "willOverwriteWarning": "Will overwrite existing config in {{target}}"
+    },
+    "wizard": {
+      "typeStdio": "stdio",
+      "typeHttp": "http",
+      "typeSse": "sse",
+      "argsPlaceholder": "arg1\narg2",
+      "envPlaceholder": "KEY1=value1\nKEY2=value2",
+      "headersPlaceholder": "Authorization: Bearer your_token_here\nContent-Type: application/json"
+    },
+    "msg": {
+      "templateAdded": "Template added"
+    },
+    "error": {
+      "idExists": "Identifier already exists. Please choose another.",
+      "singleServerObjectRequired": "Please paste a single MCP server object (do not include top-level mcpServers)"
+    },
+    "presets": {
+      "requiresEnv": "Requires env"
+    }
+  },
+  "workspace": {
+    "dailyMemory": {
+      "sectionTitle": "Daily Memory",
+      "cardDescription": "Browse & manage daily memories"
+    }
+  },
+  "openclaw": {
+    "env": {
+      "description": "Manage environment variables in openclaw.json (API keys, custom variables, etc.)",
+      "duplicateKey": "Duplicate variable name detected: {{key}}"
+    },
+    "tools": {
+      "description": "Manage tool permissions in openclaw.json (allow/deny lists)"
+    },
+    "baseUrlHint": "The provider's API endpoint address."
+  },
+  "hermes": {
+    "form": {
+      "baseUrlHint": "The API endpoint URL for this provider.",
+      "apiModeHint": "Provider API protocol. Choose the format that matches your endpoint."
+    }
+  },
+  "skills": {
+    "error": {
+      "suggestion": {
+        "checkDiskSpace": "Please check disk space"
+      },
+      "downloadTimeoutHint": "Please check network connection or retry later",
+      "skillPathNotFound": "Skill path '{{path}}' not found in repository {{owner}}/{{name}}",
+      "allBranchesFailed": "All branches failed, tried: {{branches}}",
+      "httpError": "HTTP error {{status}}",
+      "parseMetadataFailed": "Failed to parse skill metadata",
+      "networkError": "Network error",
+      "fsError": "File system error"
+    },
+    "repo": {
+      "pathPlaceholder": "skills (optional, leave empty for root)",
+      "removeFailed": "Failed to remove"
+    },
+    "filter": {
+      "allRepos": "All repos"
+    },
+    "installFromZip": {
+      "successSingle": "Skill {{name}} installed",
+      "successMultiple": "Successfully installed {{count}} skills"
+    },
+    "storageSheet": {
+      "remoteNote": "Skill storage for a remote target lives on that machine; its location and sync follow this computer's settings (changing them here also affects the remote).",
+      "remoteResyncHint": "Re-project the remote SSOT into each app's skill directory on that machine, following each skill's enable switch."
+    },
+    "updatesFound": "{{count}} skill(s) have updates available"
+  },
+  "deeplink": {
+    "skill": {
+      "skillsPath": "Skills Path"
+    }
+  },
+  "iconPicker": {
+    "category": {
+      "aiProvider": "AI Providers"
+    }
+  },
+  "providerIcon": {
+    "colorLabel": "Icon Color"
+  },
+  "failover": {
+    "tooltip": {
+      "takeoverRequired": "Take over {{app}} first, then enable failover"
+    }
+  },
+  "proxy": {
+    "panel": {
+      "serviceAddress": "Service Address",
+      "addressCopied": "Address copied",
+      "currentProvider": "Current Provider:",
+      "waitingFirstRequest": "Current Provider: Waiting for first request...",
+      "stoppedTitle": "Routing Service Stopped",
+      "stoppedDescription": "Use the toggle above to start the service"
+    },
+    "settings": {
+      "alert": {
+        "autoApply": "Changes will be automatically synced to the running routing service without manual restart."
+      },
+      "validation": {
+        "addressInvalid": "Please enter a valid IP address",
+        "portMin": "Port must be greater than 1024",
+        "portMax": "Port must be less than 65535",
+        "retryMin": "Retry count cannot be negative",
+        "retryMax": "Retry count cannot exceed 10",
+        "timeoutNonNegative": "Timeout cannot be negative",
+        "timeoutMax": "Timeout cannot exceed 600 seconds",
+        "timeoutRange": "Please enter 0 or a value between 10-600",
+        "streamingTimeoutMin": "Timeout must be at least 5 seconds",
+        "streamingTimeoutMax": "Timeout cannot exceed 300 seconds"
+      }
+    },
+    "stackMode": {
+      "failoverUnavailable": "{{appLabel}} is in Aggregation mode, which has no failover. The queue and settings are kept and apply again in routing mode"
+    },
+    "failover": {
+      "autoSwitch": "Auto Failover",
+      "autoSwitchDescription": "When enabled, switches to queue P1 immediately and automatically tries the next provider in the queue on failures"
+    },
+    "failoverQueue": {
+      "selectProvider": "Select a provider to add to queue",
+      "noAvailableProviders": "No providers available to add",
+      "orderHint": "Queue order matches the provider list order on the Home page. Reorder providers on the Home page to change priority.",
+      "dragHint": "Drag providers to adjust failover order. Lower numbers have higher priority.",
+      "removeFailed": "Failed to remove",
+      "reorderSuccess": "Queue order updated",
+      "reorderFailed": "Failed to update order"
+    },
+    "autoFailover": {
+      "explanationTitle": "How It Works",
+      "failureThresholdLabel": "Failure Threshold",
+      "failureThresholdExplain": "Circuit breaker opens after this many consecutive failures, making the provider temporarily unavailable",
+      "timeoutLabel": "Recovery Wait Time",
+      "timeoutExplain": "After circuit opens, wait this long before trying half-open state",
+      "successThresholdLabel": "Recovery Success Threshold",
+      "successThresholdExplain": "In half-open state, close circuit breaker after this many successes, making provider available again",
+      "errorRateLabel": "Error Rate Threshold",
+      "errorRateExplain": "Open circuit breaker when error rate exceeds this value, even if failure threshold not reached"
+    }
+  },
+  "proxyConfig": {
+    "appTakeover": "Local App Takeover Enabled",
+    "perAppConfig": "Per-App Config",
+    "recoveryTimeout": "Recovery Timeout"
+  },
+  "openclawConfig": {
+    "defaultModel": {
+      "primaryPlaceholder": "e.g., deepseek/deepseek-chat",
+      "fallbacksPlaceholder": "e.g., openrouter/anthropic/claude-sonnet-4.5"
+    },
+    "modelCatalog": {
+      "aliasPlaceholder": "e.g., DeepSeek",
+      "addEntry": "Add Model",
+      "removeEntry": "Remove"
+    }
+  },
+  "nav": {
+    "mode": {
+      "mapping": "Mapping",
+      "mappingFull": "Model mapping"
+    },
+    "todayCost": "Today {{cost}}",
+    "remote": "Remote Hosts"
+  },
+  "mode": {
+    "toast": {
+      "defaultRemembered": "{{provider}} will be the default provider once you switch to Aggregation.",
+      "undo": "Undo"
+    },
+    "dialog": {
+      "stackToRouteNote": "Aggregated models are withdrawn from /model (the list is kept); a selected aggregated model must be changed back to a regular one."
+    }
+  },
+  "providerCard": {
+    "status": {
+      "current": "Current"
+    },
+    "chip": {
+      "mapping": "Model mapping"
+    },
+    "reason": {
+      "currentCannotRemove": "The provider in use can't be removed. Enable another one first."
+    }
+  },
+  "routingSettings": {
+    "desktopMode": "Model mapping · kept running automatically",
+    "desktopDetail": "Current provider {{name}}",
+    "remoteRoute": "Remote route",
+    "remoteRouteDetail": "{{target}} via local proxy",
+    "remoteRouteContainerDetail": "{{target}} container {{container}} via local proxy",
+    "exitingAll": "Switching all apps back to direct, please wait…"
+  },
+  "quota": {
+    "balanceUsedUp": "Balance used up"
+  },
+  "skillsPage": {
+    "addMenu": {
+      "import": "Import from this {{scope}}"
+    },
+    "filter": {
+      "sourceButton": "Source: {{source}}"
+    },
+    "emptyBody": "Install one from Discover, or import Skills already on this {{scope}}.",
+    "importCount": "Import from this {{scope}} ({{count}})",
+    "toast": {
+      "copiedDir": "Copied folder name {{dir}}"
+    },
+    "discover": {
+      "sourceAria": "Discover source",
+      "sourceRepos": "Repos · {{count}}"
+    },
+    "repos": {
+      "buttonAll": "Repos: all"
+    },
+    "import": {
+      "title": "Import Skills from this {{scope}}",
+      "helpTitle": "What counts as already on this {{scope}}"
+    },
+    "viewDiscover": "Discover",
+    "copyDir": "Copy folder name",
+    "headerUpdates": "{{count}} updates",
+    "headerUpdatesShow": "Show only Skills with updates",
+    "headerUpdatesClear": "Show all Skills"
+  },
+  "authCenter": {
+    "pending": {
+      "login": "Signing in to {{service}} · Waiting for authorization…"
+    },
+    "quota": {
+      "updating": "Updating…"
+    },
+    "groupMenu": "More actions for {{service}}",
+    "removeAll": "Delete all accounts"
+  },
+  "remote": {
+    "required": "Required",
+    "searchHosts": "Search hosts…",
+    "noMatchingHosts": "No matching hosts",
+    "searchContainers": "Search containers…",
+    "noMatchingContainers": "No matching containers",
+    "switchDone": "Switched successfully on remote {{target}}!",
+    "switchDoneCodex": "Switched successfully on remote {{target}}; restart the client to apply",
+    "switchDoneGrok": "Switched successfully on remote {{target}}; restart Grok Build to apply",
+    "switchDoneAddToConfig": "Added to the remote {{target}} configuration",
+    "switchError": "Remote switch failed",
+    "readingConfigPrefix": "Reading ",
+    "readingConfigSuffix": " config…",
+    "cliInstalledBadge": "Installed",
+    "cliDetectFailed": "Detecting/unknown",
+    "cliNotInstalledBadge": "Not installed",
+    "targetActiveHint": "Providers / MCP / Prompts / Skills / Sessions apply to this host",
+    "refreshStatus": "Refresh",
+    "refreshStatusTitle": "Refresh install status",
+    "batchApply": "Batch Apply",
+    "targetLocal": "Local",
+    "targetLocalOnly": "Bu uygulama yalnızca yerel olarak desteklenir",
+    "targetHost": "Host",
+    "probing": "Probing",
+    "container": "Container",
+    "title": "Remote Hosts",
+    "add": "Add Remote Host",
+    "addTitle": "Add Remote Host",
+    "editTitle": "Edit Remote Host",
+    "description": "Connect to Linux servers via SSH and centrally manage the configuration and provider switching for remote apps (Claude Code / Codex / Gemini / Grok Build / OpenCode, etc.) — configure once, apply to many machines.",
+    "empty": "No remote hosts yet",
+    "emptyHint": "Click \"Add Remote Host\" to connect your server / cloud host",
+    "searchPlaceholder": "Search host name / address / username…",
+    "searchAriaLabel": "Search remote hosts",
+    "searchEmpty": "No matching hosts",
+    "filterAll": "All",
+    "filterEnabled": "Enabled only",
+    "filterDisabled": "Disabled only",
+    "filterAriaLabel": "Filter by status",
+    "count": "{{count}} hosts",
+    "loading": "Loading...",
+    "listLabel": "Remote hosts",
+    "loadError": "Failed to connect to remote",
+    "hostRequired": "Host address is required",
+    "usernameRequired": "Username is required",
+    "passwordRequired": "Password is required for a new host",
+    "formRequired": "Please fill in host address, username and password",
+    "added": "Remote host added",
+    "updated": "Remote host updated",
+    "saveError": "Failed to save remote host",
+    "deleted": "Remote host deleted",
+    "deleteError": "Failed to delete remote host",
+    "connectionFailed": "Connection failed",
+    "disableFailed": "Operation failed",
+    "cleanEnvError": "Failed to clean conflicting environment variables",
+    "scanEnvError": "Failed to scan conflicting environment variables",
+    "reachable": "Reachable {{name}}",
+    "disabled": "Disabled {{name}}",
+    "enabled": "Enabled {{name}}",
+    "deleteConfirmTitle": "Delete Remote Host",
+    "deleteConfirmMessage": "Are you sure you want to delete {{name}}?",
+    "copyHost": "Click to copy host address",
+    "copied": "Host address copied",
+    "enable": "Click to enable",
+    "disable": "Click to disable (excluded from operations)",
+    "switchTooltipEnabled": "Enabled: click the switch to disable (excluded from operations, can be restored anytime)",
+    "switchTooltipDisabled": "This host is disabled: click the switch to enable (restore operations)",
+    "statusEnabled": "Enabled",
+    "statusDisabled": "Disabled",
+    "test": "Test Connection",
+    "testing": "Testing…",
+    "moreActions": "More actions",
+    "testAll": "Test all connections",
+    "testAllOk": "All {{count}} hosts are reachable",
+    "testAllPartial": "{{ok}}/{{total}} hosts reachable",
+    "testOkShort": "Reachable",
+    "testFailShort": "Failed",
+    "loadingContainers": "Loading containers…",
+    "groupServers": "Servers",
+    "groupContainers": "Containers",
+    "testingShort": "Testing…",
+    "env": "Environment Variables",
+    "envTitle": "Conflicting Environment Variables",
+    "envSubtitle": "{{host}} · remote switching takes effect after cleanup",
+    "envClean": "No conflicting ANTHROPIC_* environment variables found",
+    "envCleaned": "Cleaned {{count}} conflicting environment variables",
+    "envCleanWarning": "Cleaning removes these variables (including definitions in system-level .env)",
+    "cleanEnv": "Clean Conflicting Variables",
+    "basicInfo": "Basic Info",
+    "nameLabel": "Name",
+    "optional": "Optional",
+    "namePlaceholder": "Production server / dev box…",
+    "nameHint": "When empty, the host address is used as the display name",
+    "connectionInfo": "Connection Info",
+    "hostLabel": "Host Address",
+    "portLabel": "Port",
+    "hostPlaceholder": "e.g. 192.168.1.10",
+    "portPlaceholder": "e.g. 22",
+    "usernameLabel": "Username",
+    "usernamePlaceholder": "e.g. root",
+    "usernameHint": "It is recommended to use a regular user with SSH access",
+    "rootWarning": "Using root is not recommended; use a regular user with sudo",
+    "authInfo": "Authentication",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "Enter SSH login password",
+    "passwordKeepHint": "Leave empty to keep the saved password",
+    "hidePassword": "Hide password",
+    "showPassword": "Show password",
+    "savePassword": "Encrypt and save password",
+    "savePasswordHint": "The password is encrypted with Windows DPAPI, bound to the current account, and used for one-click connection / switching",
+    "passwordStoredHint": "The password is stored locally with Windows DPAPI (only your Windows account can decrypt it) and used for one-click connection / switching; it is deleted once key login is configured.",
+    "passphraseStoredHint": "The passphrase is stored locally with Windows DPAPI (only your Windows account can decrypt it) and used for automatic connections.",
+    "authMethodLabel": "Authentication",
+    "authPassword": "Password",
+    "authKey": "Private key",
+    "privateKeyPathLabel": "Private key file",
+    "privateKeyPathPlaceholder": "e.g. ~/.ssh/id_ed25519",
+    "privateKeyPathHint": "No local key detected — enter the path manually. If it has a passphrase, enter it below.",
+    "privateKeyPathDetected": "Local key detected and filled in; you can change it. Passphrases are stored encrypted.",
+    "privateKeyRequired": "Private key authentication requires a key file path",
+    "passphraseLabel": "Key passphrase (optional)",
+    "passphrasePlaceholder": "Leave empty if the key has no passphrase",
+    "savePassphrase": "Save passphrase encrypted",
+    "formHint": "Password and private key authentication are supported; the key must be on this machine and its passphrase is stored encrypted.",
+    "bootstrapKey": "Set up a key on first login (recommended)",
+    "bootstrapKeyHint": "Log in once with the password you entered: a local key is generated and its public key installed on the remote, so later connections need no password (same first-run experience as VS Code).",
+    "keyConfigured": "Key login configured — no password needed from now on",
+    "keyConfigureFailed": "Could not set up key login; password login is kept",
+    "routeThroughLocalProxy": "Remote Takeover (Host)",
+    "routeThroughLocalProxyHint": "Applies to this host: when enabled, the provider of the corresponding app uses your locally running proxy via the SSH reverse tunnel; if not running, it starts the local proxy automatically. Configure container targets under the container.",
+    "addDone": "Added to remote {{target}}",
+    "editSynced": "Synced updated config to remote {{target}}",
+    "editSyncError": "Provider update failed",
+    "hostOffline": "Host is offline (probe failed); click retry to re-probe",
+    "skillsInstalled": "Remote skills {{count}}",
+    "skillsEmptyTitle": "No skills installed on the remote",
+    "skillsEmptyHint": "Click \"Install from ZIP\" to deploy skills to the remote, or \"Import existing\" to manage remote skill directories",
+    "install": "Install",
+    "copyInstallCmd": "Copy command",
+    "showInstallCmd": "Show install command",
+    "installNotSupported": "Automatic installation isn't supported for this app yet — please install it manually following its official documentation",
+    "noResponse": "No response",
+    "testOk": "Remote reachable (HTTP {{code}})",
+    "testFail": "Remote unreachable (HTTP {{code}})",
+    "route": {
+      "reapplyFailed": "The switch was saved, but reapplying the current provider to the remote failed. Please switch providers once more.",
+      "toggleFailed": "Failed to toggle remote takeover, please retry",
+      "enabled": "Remote takeover enabled for {{appLabel}} on \"{{name}}\"",
+      "disabled": "Remote takeover disabled for {{appLabel}} on \"{{name}}\"",
+      "tooltip": {
+        "active": "Remote takeover is enabled for {{appLabel}} on \"{{name}}\"; requests are forwarded via the local proxy",
+        "inactive": "When enabled, requests from {{appLabel}} on \"{{name}}\" are forwarded via the local proxy (starts it automatically if not running)",
+        "containerActive": "{{appLabel}} in the container goes through the \"{{name}}\" host tunnel to the local proxy (starts it automatically if not running)",
+        "containerInactive": "When enabled, {{appLabel}} in the container goes through the \"{{name}}\" host tunnel to the local proxy"
+      }
+    }
+  },
+  "desktopAccess": {
+    "current": "Current: {{name}} · {{mode}}",
+    "noCurrent": "No provider selected",
+    "helpTitle": "How Claude Desktop connects",
+    "help": "Claude Desktop's connection is set per provider: direct providers are written into Desktop's config; model-mapping providers go through the routing service, which stays running automatically while one is in use.",
+    "service": "Routing service",
+    "running": "Running",
+    "notRunning": "The routing service couldn't start",
+    "changePort": "Change port",
+    "notNeeded": "Routing service: not needed by the current provider"
+  },
+  "batchApply": {
+    "title": "Batch Apply",
+    "noProvider": "(No available Provider)",
+    "source": "Provider source",
+    "sourceLocal": "This machine",
+    "host": "Host",
+    "container": "Container",
+    "searchPlaceholder": "Search host name / address / container…",
+    "emptyHosts": "No remote hosts yet. Add them under \"Remote Host Management\"",
+    "noMatch": "No matching hosts",
+    "switched": "Switched",
+    "failed": "Switch failed",
+    "cancel": "Cancel",
+    "selectTargetsHint": "Select targets · checking a host includes its containers",
+    "selected": "Selected",
+    "selectedCount": "{{count}} targets selected",
+    "noContainer": "No container (or unavailable)",
+    "forApp": "Apply",
+    "containerCount": "{{count}} containers",
+    "probing": "Probing",
+    "cannotConnect": "Cannot connect",
+    "containerUnavailable": "Containers unavailable",
+    "cannotConnectHost": "Cannot connect to this host (SSH connection failed), not applicable",
+    "clear": "Clear",
+    "resultTitle": "Results",
+    "succeeded": "Success {{count}}",
+    "failedCount": "Failed {{count}}"
+  },
+  "floating": {
+    "neverUpdated": "Never updated",
+    "justNow": "Just now",
+    "minutesAgo": "{{count}} minutes ago",
+    "hoursAgo": "{{count}} hours ago",
+    "daysAgo": "{{count}} days ago",
+    "used": "Used:",
+    "remaining": "Remaining:",
+    "currentProviderUsage": "Current provider · Usage",
+    "takeoverActive": "This app has local-route takeover enabled (requests forwarded via local proxy)",
+    "pinTitle": "Pin \"{{app}}\" to the floating window",
+    "unpinTitle": "Unpin \"{{app}}\" from the floating window",
+    "pin": "Pin to floating window",
+    "unpin": "Unpin from floating window",
+    "noData": "No data",
+    "notSet": "Not set",
+    "pinnedTitle": "Pinned this app",
+    "pinnedAria": "Pinned",
+    "menuSettings": "Settings",
+    "menuHide": "Hide"
+  }
+}

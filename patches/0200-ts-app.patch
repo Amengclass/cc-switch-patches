@@ -1,11 +1,11 @@
 diff --git a/src/App.tsx b/src/App.tsx
-index 39be00f5..83cb86d0 100644
+index 5db8477..4bbc0a4 100644
 --- a/src/App.tsx
 +++ b/src/App.tsx
-@@ -41,6 +41,22 @@ import {
-   useTrayNavigation,
- } from "@/hooks/useTrayNavigation";
- import { useTauriEvent } from "@/hooks/useTauriEvent";
+@@ -60,6 +60,22 @@ import {
+   showCodexUnifyMigrationFinished,
+   type CodexUnifyMigrationFinished,
+ } from "@/utils/codexHistorySplitHint";
 +import { useRemoteTarget } from "@/hooks/useRemoteTarget";
 +import {
 +  useRemoteProvidersQuery,
@@ -25,7 +25,7 @@ index 39be00f5..83cb86d0 100644
  import { useLastValidValue } from "@/hooks/useLastValidValue";
  import {
    extractErrorMessage,
-@@ -153,9 +169,33 @@ function App() {
+@@ -242,10 +258,34 @@ function App() {
  
    const [activeApp, setActiveApp] = useState<AppId>(getInitialApp);
    const sharedFeatureApp = sharedFeatureAppOf(activeApp);
@@ -40,6 +40,7 @@ index 39be00f5..83cb86d0 100644
    const [currentView, setCurrentView] = useState<View>(readStoredView);
    const [settingsSection, setSettingsSection] =
      useState<SettingsSection>("general");
+   const [appConfigScrollTarget, setAppConfigScrollTarget] = useState<AppId>();
 +  // 侧栏收起状态由 Sidebar 内部持有（useSidebarCollapsed），回传一份给 App：
 +  // 目标选择器要在收起态渲染成图标轨版本，需要知道当前是否收起。
 +  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -59,8 +60,8 @@ index 39be00f5..83cb86d0 100644
    // 进设置前停留的页面：设置目录里的「← 返回」回到这里
    const settingsReturnViewRef = useRef<View>("providers");
    const [openclawConfigTab, setOpenclawConfigTab] =
-@@ -299,12 +339,42 @@ function App() {
-     ? takeoverStatus?.[proxyAppId] || false
+@@ -415,12 +455,42 @@ function App() {
+     ? takeoverStatus?.[modeAppId] || false
      : false;
  
 -  const { data, isLoading, refetch } = useProvidersQuery(activeApp, {
@@ -103,18 +104,18 @@ index 39be00f5..83cb86d0 100644
    const isOpenClawView = activeApp === "openclaw" && isAppPage(currentView);
    const { data: openclawHealthWarnings = [] } =
      useOpenClawHealth(isOpenClawView);
-@@ -318,6 +388,8 @@ function App() {
+@@ -434,6 +504,8 @@ function App() {
    } = useProviderActions(
      activeApp,
      isProxyRunning && isCurrentAppTakeoverActive,
 +    remote.remoteTargetId || undefined,
 +    remote.remoteContainerId || undefined,
    );
-   const handleEnablePiProvider = async (provider: Provider) => {
-     try {
-@@ -622,6 +694,10 @@ function App() {
+   const handleEnablePiProvider = async (
+     provider: Provider,
+@@ -961,6 +1033,10 @@ function App() {
      setIsAddOpen(false);
-     setEditingProvider(null);
+     editProviderStore.close();
      setUsageProvider(null);
 +    // 批量应用是盖住内容区的二级页（FullScreenPanel 只盖 #content-area、左栏留着）：
 +    // 任何侧栏/页面导航都要一并关掉它，否则点左栏应用后内容区仍被它盖着，
@@ -123,7 +124,7 @@ index 39be00f5..83cb86d0 100644
    };
  
    // 整页编辑器里有未保存的修改：先确认，确认放弃后再执行这次导航
-@@ -632,6 +708,21 @@ function App() {
+@@ -971,6 +1047,21 @@ function App() {
      return true;
    };
  
@@ -142,10 +143,10 @@ index 39be00f5..83cb86d0 100644
 +    proceed();
 +  };
 +
-   const openSettings = (section: SettingsSection = "general") => {
-     if (managementBusyRef.current) return;
-     if (confirmLeave(() => openSettings(section))) return;
-@@ -656,11 +747,31 @@ function App() {
+   const openSettings = (
+     section: SettingsSection = "general",
+     appConfigTarget?: AppId,
+@@ -999,11 +1090,31 @@ function App() {
      setCurrentView("providers");
    };
  
@@ -175,9 +176,9 @@ index 39be00f5..83cb86d0 100644
 +      return;
 +    }
      if (managementBusyRef.current) return;
-     if (confirmLeave(() => openPage(page))) return;
-     closeProviderPanels();
-@@ -735,6 +846,12 @@ function App() {
+     // 再点当前页不会离开：不弹确认，也不能清掉编辑页的未保存登记
+     if (currentViewRef.current === page) return;
+@@ -1103,6 +1214,12 @@ function App() {
      };
    }, []);
  
@@ -190,7 +191,7 @@ index 39be00f5..83cb86d0 100644
    const [launchDashboardOpen, setLaunchDashboardOpen] = useState(false);
    const openHermesWebUI = useOpenHermesWebUI(() =>
      setLaunchDashboardOpen(true),
-@@ -774,7 +891,18 @@ function App() {
+@@ -1141,7 +1258,18 @@ function App() {
        // Remove from live config only (for additive mode apps like OpenCode/OpenClaw)
        // Does NOT delete from database - provider remains in the list
        try {
@@ -210,7 +211,7 @@ index 39be00f5..83cb86d0 100644
        } catch (error) {
          const detail = extractErrorMessage(error);
          const description =
-@@ -826,7 +954,18 @@ function App() {
+@@ -1179,7 +1307,18 @@ function App() {
        );
      } else {
        try {
@@ -230,7 +231,7 @@ index 39be00f5..83cb86d0 100644
        } catch {
          // useDeleteProviderMutation 的 onError 已经弹了错误 toast；确认框照样关掉
        }
-@@ -905,28 +1044,33 @@ function App() {
+@@ -1264,36 +1403,41 @@ function App() {
      ) {
        let liveProviderIds: string[] = [];
        try {
@@ -261,27 +262,38 @@ index 39be00f5..83cb86d0 100644
 +                    queryKey: openclawKeys.liveProviderIds,
 +                    queryFn: () => providersApi.getOpenClawLiveProviderIds(),
                    })
--                : (
--                    await queryClient.ensureQueryData({
--                      queryKey: ["pi", "currentState"],
--                      queryFn: () => piApi.getCurrentState(),
-+                : activeApp === "hermes"
-+                  ? await queryClient.ensureQueryData({
-+                      queryKey: hermesKeys.liveProviderIds,
-+                      queryFn: () => providersApi.getHermesLiveProviderIds(),
+                 : activeApp === "zcode"
+                   ? await queryClient.ensureQueryData({
+                       queryKey: zcodeKeys.liveProviderIds,
+                       queryFn: () => providersApi.getZCodeLiveProviderIds(),
                      })
--                  ).enabledProviderIds;
-+                  : (
-+                      await queryClient.ensureQueryData({
-+                        queryKey: ["pi", "currentState"],
-+                        queryFn: () => piApi.getCurrentState(),
-+                      })
-+                    ).enabledProviderIds;
+-                  : (
+-                      await queryClient.ensureQueryData({
+-                        queryKey: [activeApp, "currentState"],
+-                        queryFn: () =>
+-                          piApi.getCurrentState(
+-                            activeApp === "omp" ? "omp" : "pi",
+-                          ),
++                  : activeApp === "hermes"
++                    ? await queryClient.ensureQueryData({
++                        queryKey: hermesKeys.liveProviderIds,
++                        queryFn: () => providersApi.getHermesLiveProviderIds(),
+                       })
+-                    ).enabledProviderIds;
++                    : (
++                        await queryClient.ensureQueryData({
++                          queryKey: [activeApp, "currentState"],
++                          queryFn: () =>
++                            piApi.getCurrentState(
++                              activeApp === "omp" ? "omp" : "pi",
++                            ),
++                        })
++                      ).enabledProviderIds;
 +        }
        } catch (error) {
          console.error(
            "[App] Failed to load live provider IDs for duplication",
-@@ -972,7 +1116,16 @@ function App() {
+@@ -1383,7 +1527,16 @@ function App() {
  
        if (updates.length > 0) {
          try {
@@ -299,32 +311,37 @@ index 39be00f5..83cb86d0 100644
          } catch (error) {
            console.error("[App] Failed to update sort order", error);
            toast.error(
-@@ -1177,7 +1330,12 @@ function App() {
-               {t("provider.addProvider")}
-             </Button>
+@@ -1605,7 +1758,10 @@ function App() {
            )}
--          {currentView === "hermesMemory" && <HermesMemorySaveButton />}
-+          {currentView === "hermesMemory" && (
-+            <HermesMemorySaveButton
-+              remoteTargetId={remote.remoteTargetId || undefined}
-+              remoteContainerId={remote.remoteContainerId || undefined}
-+            />
-+          )}
+           {currentView === "hermesMemory" && (
+             <Suspense fallback={null}>
+-              <HermesMemorySaveButton />
++              <HermesMemorySaveButton
++                remoteTargetId={remote.remoteTargetId || undefined}
++                remoteContainerId={remote.remoteContainerId || undefined}
++              />
+             </Suspense>
+           )}
            {appMenu}
-         </>
-       }
-@@ -1233,7 +1391,9 @@ function App() {
-     onDuplicate: handleDuplicateProvider,
-     onConfigureUsage: setUsageProvider,
+@@ -1662,11 +1818,12 @@ function App() {
+     onConfigureUsage: openUsageScriptModal,
      onOpenWebsite: handleOpenWebsite,
--    onOpenTerminal: activeApp === "claude" ? handleOpenTerminal : undefined,
-+    // 打开终端用本机 provider 配置起本地终端；远端目标下无此语义（无远端终端 API），隐藏。
-+    onOpenTerminal:
-+      activeApp === "claude" && !isRemoteTarget ? handleOpenTerminal : undefined,
+     onOpenTerminal:
+-      activeApp === "claude" ||
+-      activeApp === "codex" ||
+-      activeApp === "agy" ||
+-      activeApp === "grokbuild" ||
+-      activeApp === "copilot"
++      !isRemoteTarget &&
++      (activeApp === "claude" ||
++        activeApp === "codex" ||
++        activeApp === "agy" ||
++        activeApp === "grokbuild" ||
++        activeApp === "copilot")
+         ? setTerminalProvider
+         : undefined,
      onCreate: () => openAddProvider(currentModeView),
-   };
- 
-@@ -1250,7 +1410,19 @@ function App() {
+@@ -1688,7 +1845,19 @@ function App() {
            currentProviderId={currentProviderId}
            isLoading={isLoading}
            scrollRef={providerScrollContainerRef}
@@ -344,9 +361,9 @@ index 39be00f5..83cb86d0 100644
 +          }}
            onOpenRoutingSettings={() => openSettings("routing")}
            needsRouteRequest={
-             trayNeedsRoute?.app === proxyAppId ? trayNeedsRoute : undefined
-@@ -1263,6 +1435,14 @@ function App() {
-               list.filter((failure) => failure.appType !== proxyAppId),
+             trayNeedsRoute?.app === modeAppId ? trayNeedsRoute : undefined
+@@ -1701,6 +1870,14 @@ function App() {
+               list.filter((failure) => failure.appType !== modeAppId),
              )
            }
 +          remoteTargetId={remote.remoteTargetId || undefined}
@@ -360,7 +377,7 @@ index 39be00f5..83cb86d0 100644
            {...listCallbacks}
          />
        );
-@@ -1287,11 +1467,26 @@ function App() {
+@@ -1719,15 +1896,30 @@ function App() {
              currentProviderId={currentProviderId}
              appId={activeApp}
              isLoading={isLoading}
@@ -381,16 +398,20 @@ index 39be00f5..83cb86d0 100644
 +                });
 +                return;
 +              }
-               void (activeApp === "pi"
-                 ? handleEnablePiProvider(provider)
--                : switchProvider(provider))
+               void (appHas(activeApp, "piFamily")
+                 ? handleEnablePiProvider(provider, activeApp)
+                 : activeApp === "kimi" ||
+                     activeApp === "copilot" ||
+                     activeApp === "qoder"
+                   ? handleAddNativeProvider(provider, activeApp)
+-                  : switchProvider(provider))
 -            }
-+                : switchProvider(provider));
++                  : switchProvider(provider));
 +            }}
              onRemoveFromConfig={
-               activeApp === "opencode" ||
-               activeApp === "openclaw" ||
-@@ -1321,11 +1516,44 @@ function App() {
+               appHas(activeApp, "additive")
+                 ? (provider) => setConfirmAction({ provider, action: "remove" })
+@@ -1755,11 +1947,55 @@ function App() {
      );
    };
  
@@ -420,6 +441,17 @@ index 39be00f5..83cb86d0 100644
 +        onProbeHosts={() => void remote.probeHosts()}
 +        onRefreshServers={() => void remote.refreshServers()}
 +      />
++    ) : remote.remoteFeatureEnabled ? (
++      <TargetBreadcrumb
++        lockedLocal
++        collapsed={sidebarCollapsed}
++        remoteTargetId={remote.remoteTargetId}
++        remoteContainerId={remote.remoteContainerId}
++        setRemoteTargetId={remote.setRemoteTargetId}
++        setRemoteContainerId={remote.setRemoteContainerId}
++        servers={remote.servers}
++        containers={remote.containers}
++      />
 +    ) : null;
 +
    const renderAppPage = () => {
@@ -436,7 +468,7 @@ index 39be00f5..83cb86d0 100644
          case "openclawConfig":
            return (
              <>
-@@ -1352,11 +1580,20 @@ function App() {
+@@ -1786,11 +2022,20 @@ function App() {
                  className="min-h-0 flex-1 overflow-y-auto scroll-stable"
                >
                  {openclawConfigTab === "env" ? (
@@ -460,7 +492,7 @@ index 39be00f5..83cb86d0 100644
                  )}
                </div>
              </>
-@@ -1367,7 +1604,11 @@ function App() {
+@@ -1801,7 +2046,11 @@ function App() {
                id="main-content"
                className="min-h-0 flex-1 overflow-y-auto scroll-stable"
              >
@@ -473,7 +505,7 @@ index 39be00f5..83cb86d0 100644
              </div>
            );
          default:
-@@ -1430,23 +1671,33 @@ function App() {
+@@ -1869,17 +2118,26 @@ function App() {
          );
        case "mcp":
          return (
@@ -500,15 +532,16 @@ index 39be00f5..83cb86d0 100644
 +            remoteContainerId={remote.remoteContainerId || undefined}
            />
          );
-       case "prompts":
+       case "plugins":
+@@ -1893,6 +2151,7 @@ function App() {
          return (
            <div id="main-content" className="flex min-h-0 flex-1 flex-col">
              <PromptPanel
 +              key={remoteTargetKey}
                appId={promptsApp}
-               apps={PROMPT_APP_IDS.filter(
+               apps={APP_IDS_WITH.prompts.filter(
                  (app) =>
-@@ -1456,6 +1707,8 @@ function App() {
+@@ -1902,6 +2161,8 @@ function App() {
                )}
                onAppChange={setPromptsApp}
                onNavigationBlockedChange={setPromptNavigationBusy}
@@ -517,7 +550,7 @@ index 39be00f5..83cb86d0 100644
              />
            </div>
          );
-@@ -1463,12 +1716,23 @@ function App() {
+@@ -1909,12 +2170,23 @@ function App() {
          // 页头（含 ⋯ 菜单）由会话页自己画：菜单里的操作都在页面状态里
          return (
            <SessionManagerPage
@@ -542,7 +575,7 @@ index 39be00f5..83cb86d0 100644
        case "apps":
          return <AppsPage />;
        default:
-@@ -1484,6 +1748,17 @@ function App() {
+@@ -1931,6 +2203,17 @@ function App() {
            onImportSuccess={handleImportSuccess}
            onOpenApps={() => setCurrentView("apps")}
            onOpenApp={selectApp}
@@ -560,7 +593,7 @@ index 39be00f5..83cb86d0 100644
          />
        );
      }
-@@ -1494,6 +1769,8 @@ function App() {
+@@ -1941,6 +2224,8 @@ function App() {
      <WindowControlsContext.Provider
        value={useAppWindowControls ? <WindowControls /> : null}
      >
@@ -569,15 +602,15 @@ index 39be00f5..83cb86d0 100644
        <div className="flex h-screen overflow-hidden bg-app text-fg-1 selection:bg-action/25">
          <Sidebar
            activeApp={activeApp}
-@@ -1504,6 +1781,7 @@ function App() {
-           onSelectPage={openPageFromNav}
-           onSelectSettingsSection={setSettingsSection}
+@@ -1954,6 +2239,7 @@ function App() {
+             setSettingsSection(section);
+           }}
            onExitSettings={exitSettings}
 +          onCollapsedChange={setSidebarCollapsed}
            appsUpdateAvailable={
              checkToolUpdatesOnStartup && toolUpdatesAvailable
            }
-@@ -1552,12 +1830,34 @@ function App() {
+@@ -2003,6 +2289,26 @@ function App() {
          </main>
        </div>
  
@@ -601,29 +634,30 @@ index 39be00f5..83cb86d0 100644
 +        />
 +      )}
 +
-       <AddProviderDialog
-         open={isAddOpen}
-         onOpenChange={setIsAddOpen}
-         appId={activeApp}
-         onSubmit={addProvider}
-         modeView={formModeView}
-+        remoteTargetId={remote.remoteTargetId || undefined}
-+        remoteContainerId={remote.remoteContainerId || undefined}
-       />
+       <Suspense fallback={null}>
+         {(isAddOpen || hasOpenedAdd) && (
+           <AddProviderDialog
+@@ -2011,6 +2317,8 @@ function App() {
+             appId={activeApp}
+             onSubmit={addProvider}
+             modeView={formModeView}
++            remoteTargetId={remote.remoteTargetId || undefined}
++            remoteContainerId={remote.remoteContainerId || undefined}
+           />
+         )}
  
-       <EditProviderDialog
-@@ -1573,6 +1873,9 @@ function App() {
-         isProxyTakeover={isCurrentAppTakeoverActive}
-         isCurrent={effectiveEditingProvider?.id === currentProviderId}
-         modeView={formModeView}
-+        isRemote={isRemoteTarget}
-+        remoteHostId={remote.remoteTargetId || undefined}
-+        remoteContainerId={remote.remoteContainerId || undefined}
-       />
+@@ -2020,6 +2328,9 @@ function App() {
+           onSubmit={handleEditProvider}
+           isProxyTakeover={isCurrentAppTakeoverActive}
+           currentProviderId={currentProviderId}
++          isRemote={isRemoteTarget}
++          remoteHostId={remote.remoteTargetId || undefined}
++          remoteContainerId={remote.remoteContainerId || undefined}
+         />
  
-       {effectiveUsageProvider && (
-@@ -1646,6 +1949,7 @@ function App() {
-       <FirstRunNoticeDialog />
+         {effectiveUsageProvider && (
+@@ -2111,6 +2422,7 @@ function App() {
+       />
        <NewLayoutDialog />
        <WhatsNewNotice />
 +      </RemoteTargetContext.Provider>

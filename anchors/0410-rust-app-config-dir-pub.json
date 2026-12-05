@@ -1,0 +1,13 @@
+{
+  "$comment": "同 0400：把 app_config_dir 暴露给 crate 内其它模块。锚点只认函数名，官方改参数/返回类型都不影响。",
+  "file": "src-tauri/src/commands/config.rs",
+  "topic": "暴露 app_config_dir（通用远端适配复用官方路径映射）",
+  "edits": [
+    {
+      "why": "remote::generic::official_rel_dir 调用它来推导远端相对路径",
+      "find": "\nfn app_config_dir(app: &str)",
+      "replace": "\npub(crate) fn app_config_dir(app: &str)",
+      "expect": 1
+    }
+  ]
+}

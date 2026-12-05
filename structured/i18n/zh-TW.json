@@ -1,17 +1,61 @@
 {
   "common": {
     "localScope": "本機",
-    "remoteScope": "遠端"
+    "remoteScope": "遠端",
+    "enterValidValue": "請輸入有效的內容",
+    "copied": "已複製",
+    "copyFailed": "複製失败"
+  },
+  "firstRunNotice": {
+    "confirm": "我了解了"
   },
   "provider": {
-    "importDisabledRemote": "遠端目標下暫不支援從 live 匯入"
+    "importDisabledRemote": "遠端目標下暫不支援從 live 匯入",
+    "noRoutingSupport": "不支援路由"
+  },
+  "claudeCode": {
+    "noRoutingSupport": "不支援路由"
+  },
+  "codex": {
+    "noRoutingSupport": "不支援路由"
+  },
+  "claudeDesktop": {
+    "route": {
+      "stopBlockedByTakeover": "還有其他應用處於路由模式。請先讓這些應用回到直連，再停止路由服務。"
+    },
+    "modelMappingOffHint": "僅當供應商直接接受 Claude Desktop 可識別的三檔角色 ID（claude-sonnet-* / claude-opus-* / claude-haiku-*）時才適用直連；其他模型名（含 claude-3-5-sonnet-… 等舊式 ID）請選擇「模型映射」。",
+    "modelMappingOnHint": "Claude Desktop 只接受 claude-sonnet-* / claude-opus-* / claude-haiku-* 三檔角色 ID。選擇「模型映射」後，CC Switch 會把這三檔對應到供應商的實際模型，並在使用期間保持本地路由開啟。"
+  },
+  "notifications": {
+    "providerSaved": "供應商設定已儲存",
+    "providerDeleted": "供應商刪除成功",
+    "claudeDesktopProxyRestartRequired": "切換成功，請保持 CC Switch 執行，並重新啟動 Claude Desktop 後生效",
+    "autoImported": "已從現有設定建立預設供應商",
+    "appliedToClaudePlugin": "已套用至 Claude 外掛程式",
+    "removedFromClaudePlugin": "已從 Claude 外掛程式移除",
+    "openAIFormatHint": "此供應商使用 OpenAI 相容格式，需要開啟路由服務才能正常使用",
+    "copilotProxyHint": "GitHub Copilot 作為 Claude 供應商時始終需要本地路由；路由會根據目前模型自動選擇 Chat Completions 或 Responses。"
   },
   "settings": {
+    "authCenter": {
+      "copilotDescription": "管理 GitHub Copilot 帳號",
+      "codexOauthDescription": "管理 ChatGPT 帳號",
+      "xaiOauthDescription": "管理 xAI / Grok 帳號"
+    },
     "advanced": {
       "proxy": {
         "enableFeature": "在主頁面顯示應用接管開關",
         "enableFeatureDescription": "開啟後，主頁面頂部將顯示各應用的接管開關（讓該應用請求走本地路由）；開關帶流動邊框即表示路由總開關已開啟",
+        "enableStackModeDescription": "開啟後，Claude Code 和 Codex 的主頁面開關換成聚合模式：像 OpenCode 一樣新增多家供應商，它們的模型都會出現在用戶端的模型清單裡（Codex 需要重新啟動後生效），不做故障轉移。和本機路由開關二選一，切換時已開啟的 Claude Code、Codex 會先退回直連",
+        "enableFailoverToggleDescription": "開啟後，主頁面頂部將獨立顯示故障轉移開關",
         "marqueeHint": "主頁面頂部應用開關帶流動邊框時，表示本機代理服務（路由總開關）執行中"
+      },
+      "rectifier": {
+        "enabledDescription": "總開關，關閉後所有整流功能將被停用",
+        "responseGroup": "回應整流"
+      },
+      "logConfig": {
+        "levelHint": "日誌層級說明："
       },
       "quotaDisplay": {
         "title": "套餐用量顯示",
@@ -20,12 +64,44 @@
         "expandedDescription": "開啟後：套餐用量在卡片下方獨立面板展開顯示（含總額/已用/剩餘/重置時間）；關閉時：套餐用量直接嵌入供應商卡片（如「5小時: 5%」）"
       }
     },
+    "webdavSync": {
+      "description": "透過 WebDAV 在多裝置間同步資料庫和技能設定。",
+      "remoteRootDefault": "預設: cc-switch-sync",
+      "profileDefault": "預設: default"
+    },
+    "s3Sync": {
+      "remoteRootDefault": "預設: cc-switch-sync",
+      "profileDefault": "預設: default",
+      "mutualExclusionMessageReverse": "啟用 WebDAV 同步將停用目前的 S3 同步，是否繼續？",
+      "connectionOk": "S3 連線成功"
+    },
     "appVisibility": {
+      "claudeDesc": "Anthropic Claude Code CLI",
+      "codexDesc": "OpenAI Codex CLI",
+      "geminiDesc": "Google Gemini CLI",
+      "opencodeDesc": "OpenCode CLI",
       "showUpdateBadge": "顯示更新提示",
       "showUpdateBadgeDescription": "有新版本時在頂欄顯示綠色圖示入口；關閉後仍會在背景檢查更新，可在「關於」頁手動查看"
     },
+    "terminal": {
+      "fallbackHint": "如果選擇的終端機不可用，將自動使用系統預設終端機"
+    },
+    "globalProxy": {
+      "pricingAppLabel": "應用程式",
+      "pricingSave": "儲存計費設定"
+    },
+    "configDirectoryOverride": "設定目錄覆寫（進階）",
+    "claudeConfigDir": "Claude Code 設定目錄",
+    "codexConfigDir": "Codex 設定目錄",
+    "geminiConfigDir": "Gemini 設定目錄",
+    "grokConfigDir": "Grok Build 設定目錄",
+    "opencodeConfigDir": "OpenCode 設定目錄",
+    "openclawConfigDir": "OpenClaw 設定目錄",
+    "hermesConfigDir": "Hermes 設定目錄",
+    "piConfigDir": "Pi 設定目錄",
     "section": {
-      "remote": "SSH 遠端設定"
+      "remote": "SSH 遠端設定",
+      "remoteHint": "针对 SSH 遠端宿主機/容器的供应商面板行为"
     },
     "remoteHint": "針對 SSH 遠端宿主機/容器的供應商面板行為",
     "remote": {
@@ -61,11 +137,273 @@
     "modifiedAppTitle": "CC Switch Magic",
     "modifiedVersionSuffix": "magic"
   },
+  "grokBuild": {
+    "advancedSectionHint": "包含上游格式、思考能力與自訂 User-Agent。使用 Chat Completions / Anthropic Messages 協定的供應商需開啟路由接管才能使用。"
+  },
   "sessionManager": {
+    "reader": {
+      "path": {
+        "copyRemote": "複製遠端路徑"
+      },
+      "exportShort": "匯出"
+    },
     "whereLeadRemote": "CC Switch 從遠端目標（所選主機/容器）的這些位置讀取工作階段，~ 指遠端使用者的 home。",
-    "resumeCopiedRemote": "已複製繼續指令。請在遠端主機/容器對應目錄下執行（本機終端機無法直接繼續遠端工作階段）"
+    "resumeCopiedRemote": "已複製繼續指令。請在遠端主機/容器對應目錄下執行（本機終端機無法直接繼續遠端工作階段）",
+    "remotePathCopied": "已複製遠端路徑 {{path}}"
+  },
+  "console": {
+    "providerSwitchReceived": "收到供應商切換事件：",
+    "setupListenerFailed": "設定供應商切換監聽器失敗：",
+    "updateProviderFailed": "更新供應商失敗：",
+    "autoImportFailed": "自動匯入預設設定失敗：",
+    "getVersionFailed": "取得版本資訊失敗：",
+    "loadSettingsFailed": "載入設定失敗：",
+    "getConfigPathFailed": "取得設定路徑失敗：",
+    "getConfigDirFailed": "取得設定目錄失敗：",
+    "detectPortableFailed": "檢測可攜模式失敗：",
+    "saveSettingsFailed": "儲存設定失敗：",
+    "openConfigFolderFailed": "開啟設定資料夾失敗：",
+    "selectConfigDirFailed": "選擇設定目錄失敗：",
+    "getDefaultConfigDirFailed": "取得預設設定目錄失敗："
+  },
+  "providerForm": {
+    "partnerPromotion": {
+      "code0": "code0.ai 是面向開發者的 AI 程式設計服務平台，支援 Claude Code、Codex、Gemini。CC Switch 使用者專屬福利：透過官網聯繫客服即可領取測試額度！",
+      "claudeapi": "ClaudeAPI 為 CC Switch 的使用者提供了特別福利，透過此連結註冊可以領取測試額度。",
+      "ccsub": "CCSub 是穩定、實惠的 AI API 中轉平台，Claude Code 官方訂閱的超強平替，一個 Key 覆蓋全部模型，價格約為官方 1/3。",
+      "zetaapi": "ZetaAPI 主打模型不摻水、不降智，價格低至官方價 35 折。CC Switch 使用者專屬福利：透過此連結註冊，首次充值使用優惠碼 CC-SWITCH 即可享受九折優惠！"
+    },
+    "stackLayout": {
+      "advancedHint": "自訂 User-Agent 與請求覆寫，一般無需修改。"
+    },
+    "apiFormatHint": "供應商原生為 Anthropic Messages API 就選 Anthropic Messages（直連，不轉換格式）；使用 Chat Completions 協定就選 Chat；使用 Responses API 就選 Responses；使用 Gemini generateContent 協定就選 Gemini Native。Chat、Responses 與 Gemini Native 均需開啟路由接管才能轉換為 Anthropic Messages。",
+    "customUserAgentHint": "僅在路由模式下生效，會取代轉發至供應商 API 請求中的 User-Agent。",
+    "localProxyRequestOverridesHint": "僅在路由模式下生效，套用於格式轉換後的上游請求。",
+    "fullUrlEnabled": "完整 URL 模式",
+    "fullUrlDisabled": "標記為完整 URL",
+    "fullUrlHint": "請填寫完整請求 URL，並且必須開啟路由後使用；路由將直接使用此 URL，不拼接路徑",
+    "fullUrlHintGeminiNative": "Gemini Native 下，完整 URL 模式同時相容兩類位址：1. 官方/標準 Gemini URL，代理伺服器會依模型和串流參數自動標準化；2. 自訂 relay 的完整 URL，代理伺服器會盡量原樣使用，只補齊查詢參數，不再強制附加 models 路徑",
+    "stackModelsHint": "這些模型會出現在 Claude Code 的 /model 裡，選中後請求直達這家。第一個（★）是這家的預設模型：這家被設為預設時，Claude Code 啟動和背景任務都用它。",
+    "stackModelMakeDefault": "設為預設模型",
+    "fallbackModelHint": "用於未明確落到 Sonnet、Opus、Fable、Haiku 角色的請求。使用第三方/中轉端點時建議填寫：否則這些請求（含 Haiku 背景子任務）會以原始 Claude 模型名透傳給上游，可能因上游無此模型而報錯。官方端點可留空。",
+    "advancedOptionsHint": "包含 API 格式、驗證欄位、模型對應等設定。大多數場景下保持預設即可。",
+    "fetchedModelsTitle": "可用模型（{{count}}）",
+    "modelAlreadyAdded": "已新增",
+    "addSelectedModels": "新增所選模型（{{count}}）"
+  },
+  "copilot": {
+    "loggedInAccounts": "已登入帳號",
+    "addAnotherAccount": "新增其他帳號"
+  },
+  "codexOauth": {
+    "loginWithChatGPT": "使用 ChatGPT 登入",
+    "chatgptAccount": "ChatGPT 帳號",
+    "reauthDescription": "為與瀏覽器登入行為保持一致，這些帳號需要重新登入以補全所需的登入憑證（id_token）。重新登入後即可正常用於託管綁定。",
+    "reauthLogin": "重新登入",
+    "loggedInAccounts": "已登入帳號",
+    "addAnotherAccount": "新增其他帳號"
+  },
+  "endpointTest": {
+    "noEndpoints": "暫無端點",
+    "addEndpointFailed": "新增自訂端點失敗：",
+    "removeEndpointFailed": "刪除自訂端點失敗：",
+    "removeFailed": "刪除失敗：{{error}}",
+    "updateLastUsedFailed": "更新端點使用時間失敗",
+    "testUnavailable": "測速功能不可用"
+  },
+  "codexConfig": {
+    "extractFailed": "擷取失敗：{{error}}",
+    "modelNameHint": "指定使用的模型，將自動更新到 config.toml 中",
+    "modelName": "模型名稱",
+    "modelNamePlaceholder": "例如: gpt-5-codex",
+    "autoCompactLimitHint": "上下文 token 數達到此閾值時自動壓縮歷史",
+    "defaultModelNotInCatalog": "該模型不在模型映射中，Codex 的 /model 選單不會列出它（直接請求仍然有效）。",
+    "addToModelMapping": "加入映射",
+    "modelMappingTitle": "模型映射",
+    "modelMappingHint": "產生 Codex model_catalog_json，讓 /model 指令顯示這些第三方模型名；表中條目按填寫內容原樣儲存。修改後需要重新啟動 Codex 才能重新整理模型清單。",
+    "stackModelListHint": "這些模型會出現在 Codex 的 /model 裡，選中後請求直達這家。★ 是這家的預設模型：這家被設為預設時 Codex 預設使用它。修改後需要重新啟動 Codex。",
+    "stackDefaultNotInList": "預設模型 {{model}} 不在清單裡：Codex 預設仍請求它，但 /model 裡沒有這一項。",
+    "stackAdvancedHint": "思考能力、Anthropic 專有項、自訂 User-Agent 與請求覆寫，一般無需修改。",
+    "catalogDisplayName": "顯示名稱",
+    "catalogModelId": "模型 ID",
+    "contextWindow": "上下文視窗",
+    "upstreamModelName": "上游模型名稱",
+    "upstreamModelNameHint": "Chat 格式下這裡填寫真實上游模型；路由會把 Codex 的 Responses 請求轉換為 Chat Completions 並保持該模型。",
+    "modelMetadataAdvanced": "模型中繼資料進階選項",
+    "modelMetadataAdvancedHint": "用於未知模型的 Codex 中繼資料覆寫；清空欄位會從 config.toml 刪除對應設定。",
+    "reasoningSectionHint": "預設供應商已自動設定；自訂供應商會按名稱/位址自動推斷。僅當自動識別不準時才需手動覆寫。",
+    "advancedSectionHint": "包含上游格式、模型映射、思考能力與自訂 User-Agent。使用 Chat Completions 協定的供應商需開啟路由接管才能使用。"
+  },
+  "opencode": {
+    "npmPackageHint": "選擇 AI 服務的 API 格式",
+    "baseUrlHint": "自訂 API 端點位址",
+    "modelsHint": "設定可用的模型及其顯示名稱",
+    "modelLimits": "Token 限制",
+    "limitContext": "上下文",
+    "limitOutput": "輸出"
+  },
+  "usage": {
+    "modelsDevAutoSync": {
+      "commonStatus": "常用模型"
+    },
+    "syncStatus": {
+      "auto": "工作階段日誌 · 自動掃描",
+      "off": "工作階段日誌 · 自動掃描已關閉",
+      "tipAuto": "每 60 秒自動掃描一次工作階段日誌"
+    },
+    "refreshMenu": {
+      "off": "自動重新整理已關閉",
+      "seconds": "{{seconds}} 秒"
+    },
+    "detail": {
+      "sourceSession": "工作階段日誌"
+    },
+    "refreshOff": "關閉",
+    "sortedByRequests": "依請求數排序"
+  },
+  "presetSelector": {
+    "customDescription": "手動設定供應商，需要填寫完整的設定資訊",
+    "officialDescription": "官方登入，不需要填寫 API Key"
+  },
+  "mcp": {
+    "unifiedPanel": {
+      "addServer": "新增伺服器",
+      "editServer": "編輯伺服器",
+      "deleteServer": "刪除伺服器",
+      "noServers": "暫無伺服器",
+      "noImportFound": "未發現需要匯入的 MCP 伺服器。所有伺服器已在 CC Switch 統一管理中。"
+    },
+    "form": {
+      "titlePlaceholder": "my-mcp-server",
+      "noAppsWarning": "至少選擇一個應用程式",
+      "homepagePlaceholder": "https://example.com",
+      "docsPlaceholder": "https://example.com/docs",
+      "additionalInfo": "附加資訊",
+      "jsonConfig": "完整的 JSON 設定",
+      "jsonConfigOrPrefix": "完整的 JSON 設定或者使用",
+      "tomlConfigOrPrefix": "完整的 TOML 設定或者使用",
+      "jsonPlaceholder": "{\n    \"type\": \"stdio\",\n    \"command\": \"uvx\",\n    \"args\": [\"mcp-server-fetch\"]\n}",
+      "tomlPlaceholder": "type = \"stdio\"\ncommand = \"uvx\"\nargs = [\"mcp-server-fetch\"]",
+      "useWizard": "設定精靈",
+      "syncOtherSide": "同步至 {{target}}",
+      "syncOtherSideHint": "勾選後會把目前設定同時寫入 {{target}}，若存在同名設定將被覆寫",
+      "willOverwriteWarning": "將覆寫 {{target}} 中的同名設定"
+    },
+    "wizard": {
+      "typeStdio": "stdio",
+      "typeHttp": "http",
+      "typeSse": "sse",
+      "argsPlaceholder": "arg1\narg2",
+      "envPlaceholder": "KEY1=value1\nKEY2=value2",
+      "headersPlaceholder": "Authorization: Bearer your_token_here\nContent-Type: application/json"
+    },
+    "msg": {
+      "templateAdded": "已新增範本"
+    },
+    "error": {
+      "idExists": "該標識已存在，請更換",
+      "singleServerObjectRequired": "此處只需單個伺服器物件，請不要貼上包含 mcpServers 的整份設定"
+    },
+    "presets": {
+      "requiresEnv": "需要環境變數"
+    }
+  },
+  "workspace": {
+    "dailyMemory": {
+      "sectionTitle": "每日記憶",
+      "cardDescription": "瀏覽管理每日記憶"
+    }
+  },
+  "openclaw": {
+    "env": {
+      "description": "管理 openclaw.json 中的環境變數設定（API Key、自訂變數等）",
+      "duplicateKey": "檢測到重複的變數名稱: {{key}}"
+    },
+    "tools": {
+      "description": "管理 openclaw.json 中的工具權限設定（允許/拒絕清單）"
+    },
+    "baseUrlHint": "供應商的 API 端點位址。"
+  },
+  "hermes": {
+    "form": {
+      "baseUrlHint": "供應商的 API 端點位址。",
+      "apiModeHint": "供應商 API 協定。請根據端點選擇正確的協定。"
+    }
+  },
+  "skills": {
+    "error": {
+      "suggestion": {
+        "checkDiskSpace": "請檢查磁碟空間"
+      },
+      "downloadTimeoutHint": "請檢查網路連線或稍後重試",
+      "skillPathNotFound": "儲存庫 {{owner}}/{{name}} 中未找到技能路徑 '{{path}}'",
+      "allBranchesFailed": "所有分支下載失敗，嘗試了：{{branches}}",
+      "httpError": "HTTP 錯誤 {{status}}",
+      "parseMetadataFailed": "解析技能中繼資料失敗",
+      "networkError": "網路錯誤",
+      "fsError": "檔案系統錯誤"
+    },
+    "repo": {
+      "pathPlaceholder": "skills (選填，留空掃描根目錄)",
+      "removeFailed": "刪除失敗"
+    },
+    "filter": {
+      "allRepos": "全部儲存庫"
+    },
+    "installFromZip": {
+      "successSingle": "技能 {{name}} 已安裝",
+      "successMultiple": "成功安裝 {{count}} 個技能"
+    },
+    "storageSheet": {
+      "remoteNote": "遠端目标的技能儲存在該機器上，儲存位置与同步方式跟隨本机設定（本机改這裡也会影響遠端）。",
+      "remoteResyncHint": "按各技能的啟用開關，把遠端 SSOT 重新投影到該機器各应用的技能目錄。"
+    },
+    "updatesFound": "發現 {{count}} 個技能有可用更新"
+  },
+  "deeplink": {
+    "skill": {
+      "skillsPath": "Skills 路徑"
+    }
+  },
+  "iconPicker": {
+    "category": {
+      "aiProvider": "AI 服務商"
+    }
+  },
+  "providerIcon": {
+    "colorLabel": "圖示顏色"
+  },
+  "failover": {
+    "tooltip": {
+      "takeoverRequired": "請先接管 {{app}}，再啟用故障轉移"
+    }
   },
   "proxy": {
+    "panel": {
+      "serviceAddress": "服務位址",
+      "addressCopied": "位址已複製",
+      "currentProvider": "目前 Provider：",
+      "waitingFirstRequest": "目前 Provider：等待首次請求...",
+      "stoppedTitle": "路由服務已停止",
+      "stoppedDescription": "使用上方開關即可啟動服務"
+    },
+    "settings": {
+      "alert": {
+        "autoApply": "儲存後將自動同步至正在執行的路由服務，無需手動重新啟動。"
+      },
+      "validation": {
+        "addressInvalid": "請輸入有效的 IP 位址",
+        "portMin": "連接埠必須大於 1024",
+        "portMax": "連接埠必須小於 65535",
+        "retryMin": "重試次數不能為負",
+        "retryMax": "重試次數不能超過 10",
+        "timeoutNonNegative": "逾時時間不能為負數",
+        "timeoutMax": "逾時時間最多 600 秒",
+        "timeoutRange": "請輸入 0 或 10-600 之間的數值",
+        "streamingTimeoutMin": "逾時時間至少 5 秒",
+        "streamingTimeoutMax": "逾時時間最多 300 秒"
+      }
+    },
     "takeover": {
       "hint": "僅影響本機應用。選擇要路由的本機應用，啟用後該應用程式的請求將透過本地路由轉發；遠端接管請在對應主機目標下設定",
       "enabled": "{{app}} 接管已啟用",
@@ -76,30 +414,139 @@
         "broken": "{{appLabel}} 接管中，但代理服務未執行",
         "inactive": "接管 {{appLabel}} 的請求，讓該應用程式請求走本地代理"
       }
+    },
+    "stackMode": {
+      "failoverUnavailable": "{{appLabel}} 在聚合模式下不做故障轉移。佇列和設定保留，回到路由模式後恢復"
+    },
+    "failover": {
+      "autoSwitch": "自動故障轉移",
+      "autoSwitchDescription": "開啟後將立即切換至佇列 P1，並在請求失敗時自動切換至佇列中的下一個供應商"
+    },
+    "failoverQueue": {
+      "selectProvider": "選擇供應商新增至佇列",
+      "noAvailableProviders": "沒有可新增的供應商",
+      "orderHint": "佇列順序與首頁供應商清單順序一致，可在首頁拖曳調整順序。",
+      "dragHint": "拖曳供應商可調整故障轉移順序，序號越小優先順序越高。",
+      "removeFailed": "移除失敗",
+      "reorderSuccess": "佇列順序已更新",
+      "reorderFailed": "更新順序失敗"
+    },
+    "autoFailover": {
+      "explanationTitle": "運作原理",
+      "failureThresholdLabel": "失敗閾值",
+      "failureThresholdExplain": "連續失敗達到此次數時，斷路器打開，該供應商暫時不可用",
+      "timeoutLabel": "恢復等待時間",
+      "timeoutExplain": "斷路器打開後，等待此時間後嘗試半開狀態",
+      "successThresholdLabel": "恢復成功閾值",
+      "successThresholdExplain": "半開狀態下，成功達到此次數時關閉斷路器，供應商恢復可用",
+      "errorRateLabel": "錯誤率閾值",
+      "errorRateExplain": "錯誤率超過此值時，即使未達到失敗閾值也會打開斷路器"
     }
   },
   "proxyConfig": {
-    "appTakeover": "本機應用接管啟用"
+    "appTakeover": "本機應用接管啟用",
+    "perAppConfig": "應用程式設定",
+    "recoveryTimeout": "恢復等待時間"
+  },
+  "openclawConfig": {
+    "defaultModel": {
+      "primaryPlaceholder": "例如: deepseek/deepseek-chat",
+      "fallbacksPlaceholder": "例如: openrouter/anthropic/claude-sonnet-4.5"
+    },
+    "modelCatalog": {
+      "aliasPlaceholder": "例如: DeepSeek",
+      "addEntry": "新增模型",
+      "removeEntry": "移除"
+    }
   },
   "nav": {
+    "mode": {
+      "mapping": "映射",
+      "mappingFull": "模型映射"
+    },
+    "todayCost": "今日 {{cost}}",
     "remote": "遠端主機"
   },
+  "mode": {
+    "toast": {
+      "defaultRemembered": "切換到聚合模式後，預設供應商是 {{provider}}。",
+      "undo": "復原"
+    },
+    "dialog": {
+      "stackToRouteNote": "聚合的模型會從 /model 撤下（名單保留）；已選中的聚合模型需要改回一般模型。"
+    }
+  },
+  "providerCard": {
+    "status": {
+      "current": "目前"
+    },
+    "chip": {
+      "mapping": "模型映射"
+    },
+    "reason": {
+      "currentCannotRemove": "正在用的這家不能移除，先啟用別家。"
+    }
+  },
   "routingSettings": {
+    "desktopMode": "模型映射 · 自動保持執行",
+    "desktopDetail": "目前供應商 {{name}}",
     "remoteRoute": "遠端路由",
     "remoteRouteDetail": "「{{target}}」經本機代理",
     "remoteRouteContainerDetail": "「{{target}} 容器 {{container}}」經本機代理",
     "exitingAll": "正在讓所有應用回到直連，請稍候…"
   },
+  "quota": {
+    "balanceUsedUp": "餘額已用完"
+  },
   "skillsPage": {
     "addMenu": {
       "import": "匯入{{scope}}已有"
     },
+    "filter": {
+      "sourceButton": "來源：{{source}}"
+    },
     "emptyBody": "從探索裡安裝，或者匯入{{scope}}已有的 Skill。",
     "importCount": "匯入{{scope}}已有（{{count}}）",
+    "toast": {
+      "copiedDir": "已複製目錄名稱 {{dir}}"
+    },
+    "discover": {
+      "sourceAria": "探索來源",
+      "sourceRepos": "倉庫 · {{count}}"
+    },
+    "repos": {
+      "buttonAll": "倉庫：全部"
+    },
     "import": {
       "title": "匯入{{scope}}已有的 Skill",
       "helpTitle": "哪些算{{scope}}已有"
-    }
+    },
+    "viewDiscover": "探索",
+    "copyDir": "複製目錄名稱",
+    "headerUpdates": "{{count}} 個可更新",
+    "headerUpdatesShow": "只看可更新的 Skill",
+    "headerUpdatesClear": "顯示全部 Skill"
+  },
+  "authCenter": {
+    "pending": {
+      "login": "登入 {{service}} · 等待授權中…"
+    },
+    "quota": {
+      "updating": "更新中…"
+    },
+    "groupMenu": "{{service}} 的更多操作",
+    "removeAll": "刪除全部帳號"
+  },
+  "desktopAccess": {
+    "current": "目前：{{name}} · {{mode}}",
+    "noCurrent": "還沒有選擇供應商",
+    "helpTitle": "接入方式",
+    "help": "Claude Desktop 的接入方式依供應商設定：直連的供應商直接寫進 Desktop 的設定；模型映射的供應商經路由服務轉發，模型映射在用時路由服務自動保持執行。",
+    "service": "路由服務",
+    "running": "執行中",
+    "notRunning": "路由服務沒能啟動",
+    "changePort": "更改連接埠",
+    "notNeeded": "路由服務：目前供應商不需要"
   },
   "remote": {
     "readingConfigPrefix": "正在讀取 ",
@@ -112,6 +559,7 @@
     "refreshStatusTitle": "重新整理安裝狀態",
     "batchApply": "批次套用",
     "targetLocal": "本機",
+    "targetLocalOnly": "此應用僅支援本機",
     "targetHost": "宿主機",
     "probing": "偵測中",
     "container": "容器",
@@ -245,7 +693,17 @@
         "containerActive": "容器內 {{appLabel}} 經「{{name}}」宿主機隧道走本機代理（本機代理未執行時自動啟動）",
         "containerInactive": "開啟後，容器內 {{appLabel}} 經「{{name}}」宿主機隧道走本機代理"
       }
-    }
+    },
+    "required": "必填",
+    "searchHosts": "搜尋主機…",
+    "noMatchingHosts": "無符合主機",
+    "searchContainers": "搜尋容器…",
+    "noMatchingContainers": "無符合容器",
+    "switchDone": "在遠端 {{target}} 切換成功！",
+    "switchDoneCodex": "在遠端 {{target}} 切換成功，请重启用戶端以生效",
+    "switchDoneGrok": "在遠端 {{target}} 切換成功，请重启 Grok Build 以生效",
+    "switchDoneAddToConfig": "在遠端 {{target}} 已新增到設定",
+    "switchError": "远程切換失败"
   },
   "batchApply": {
     "title": "批次套用",
