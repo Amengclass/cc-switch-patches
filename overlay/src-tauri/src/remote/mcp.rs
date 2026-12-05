@@ -42,6 +42,8 @@ pub struct RemoteMcpApps {
     #[serde(default)]
     pub hermes: bool,
     #[serde(default)]
+    pub pi: bool,
+    #[serde(default)]
     pub mcode: bool,
     #[serde(default)]
     pub kimi: bool,
@@ -88,6 +90,9 @@ impl RemoteMcpApps {
         if self.hermes {
             out.push("hermes");
         }
+        if self.pi {
+            out.push("pi");
+        }
         if self.mcode {
             out.push("mcode");
         }
@@ -118,6 +123,7 @@ impl RemoteMcpApps {
             "opencode" => self.opencode = enabled,
             "openclaw" => self.openclaw = enabled,
             "hermes" => self.hermes = enabled,
+            "pi" => self.pi = enabled,
             "mcode" => self.mcode = enabled,
             "kimi" => self.kimi = enabled,
             "dsh" => self.dsh = enabled,
