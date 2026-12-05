@@ -46,9 +46,10 @@ jobs:
           set -euo pipefail
           V='${{ inputs.version }}'
           if [ -z "$V" ]; then
-            # 由 tag 触发：v3.20.3-Magic → v3.20.3（也兼容 magic-v3.20.3 旧写法）
+            # 由 tag 触发：v3.20.3-Magic / v4.0.48-Magic.1 → v3.20.3 / v4.0.48
+            # （也兼容 magic-v3.20.3 旧写法）
             REF='${{ github.ref_name }}'
-            V="${REF%-Magic}"; V="${V%-magic}"; V="${V#magic-}"
+            V=$(printf '%s' "$REF" | sed -E 's/^magic-//; s/-[Mm]agic(\.[0-9]+)?$//')
           fi
           if [ -z "$V" ]; then echo "::error::解析不出官方版本号（ref=${{ github.ref_name }}）"; exit 1; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
