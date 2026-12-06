@@ -3517,7 +3517,7 @@ index 1acda7d..03604fc 100644
    /** 助手名（Claude Code / Codex …） */
    appName: string;
 diff --git a/src/components/settings/AboutSection.tsx b/src/components/settings/AboutSection.tsx
-index a38c9c6..2ad538b 100644
+index a38c9c6..2e89930 100644
 --- a/src/components/settings/AboutSection.tsx
 +++ b/src/components/settings/AboutSection.tsx
 @@ -37,6 +37,10 @@ interface AboutSectionProps {
@@ -3545,23 +3545,45 @@ index a38c9c6..2ad538b 100644
    const handleDismissStarPrompt = useCallback(() => {
      setStarPromptDismissed(true);
      try {
-@@ -256,6 +267,16 @@ export function AboutSection({
-               </Badge>
-             )}
-           </div>
-+          {version && (
-+            <button
-+              type="button"
-+              onClick={handleOpenMagicRelease}
-+              className="mt-1 inline-flex items-center gap-1 text-caption text-fg-2 underline-offset-2 transition-colors hover:text-fg-1 hover:underline"
-+            >
-+              {`CC Switch Magic v${displayVersion}-Magic`}
-+              <ExternalLink className="h-3 w-3" />
-+            </button>
-+          )}
-         </div>
-         <Button
-           type="button"
+@@ -230,6 +241,7 @@ export function AboutSection({
+   const displayVersion = version ?? t("common.unknown");
+ 
+   return (
++    <>
+     <div className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-surface">
+       <div className="flex flex-wrap items-center gap-4 px-5 py-4">
+         <img
+@@ -441,5 +453,30 @@ export function AboutSection({
+         entries={recentEntries}
+       />
+     </div>
++
++      <div className="flex flex-wrap items-center gap-4 rounded-panel border border-border bg-surface px-5 py-4">
++        <img
++          src={ccswitchLogo}
++          alt=""
++          draggable={false}
++          className="h-10 w-10 shrink-0 p-1"
++        />
++        <div className="min-w-0 flex-1">
++          <div className="text-title text-fg-1">CC Switch Magic</div>
++          <div className="text-caption text-fg-2 tabular-nums">
++            {version ? `v${version}-Magic` : t("common.unknown")}
++          </div>
++        </div>
++        <Button
++          type="button"
++          variant="neutral"
++          size="regular"
++          onClick={handleOpenMagicRelease}
++        >
++          <Github className="h-3.5 w-3.5" />
++          GitHub
++        </Button>
++      </div>
++    </>
+   );
+ }
 diff --git a/src/components/settings/SettingsPage.tsx b/src/components/settings/SettingsPage.tsx
 index 8eadc4a..c5be206 100644
 --- a/src/components/settings/SettingsPage.tsx
