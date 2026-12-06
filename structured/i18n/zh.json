@@ -90,6 +90,9 @@
       "pricingAppLabel": "应用",
       "pricingSave": "保存计费配置"
     },
+    "ipDiagnostics": {
+      "route": "远端已由 CC Switch 路由接管"
+    },
     "configDirectoryOverride": "配置目录覆盖（高级）",
     "claudeConfigDir": "Claude Code 配置目录",
     "codexConfigDir": "Codex 配置目录",
@@ -110,9 +113,9 @@
         "description": "开启使用 SSH 远端宿主机/容器的接管、批量应用等增强功能；关闭则还原原生 cc-switch，隐藏所有 SSH 远端入口。"
       },
       "autoImportDefault": {
-        "title": "SSH 远端自动读入当前配置",
-        "description": "开启后将实时展示 SSH 远端机器的当前应用配置（default 卡）；关闭后不再主动拉取最新配置，界面刷新更快。",
-        "note": "注：该设置仅对 Claude、Codex、Gemini、Grok Build 生效，OpenCode、OpenClaw、Hermes 始终跟随当前应用。"
+        "title": "检测远端配置漂移",
+        "description": "开启后每次读取远端面板时，会对比该机器实际生效的配置；与列表里任何卡片都不同时，在列表顶部提示「远端配置已被外部修改」。关闭可省一次远端读取，刷新更快。",
+        "note": "注：该设置仅对 Claude、Codex、Gemini、Grok Build 生效；OpenCode、OpenClaw、Hermes 的 live 本身就是列表，不适用。"
       }
     },
     "floatingWindow": "悬浮组件",
@@ -552,6 +555,17 @@
   "remote": {
     "readingConfigPrefix": "正在读取 ",
     "readingConfigSuffix": " 配置…",
+    "defaultProviderName": "当前生效",
+    "live": {
+      "drift": "远端配置已被外部修改，与列表不一致",
+      "reapply": "重新应用当前卡",
+      "managed": "远端当前生效：{{name}}",
+      "unmanaged": "远端当前配置未纳管（与列表里任何卡片都不同）",
+      "import": "导入为新卡片",
+      "importing": "导入中…",
+      "importName": "远端当前配置",
+      "route": "远端已由 CC Switch 路由接管"
+    },
     "cliInstalledBadge": "已安装",
     "cliDetectFailed": "安装状态检测中/未知",
     "cliNotInstalledBadge": "未安装",

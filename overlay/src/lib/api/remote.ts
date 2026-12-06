@@ -242,6 +242,25 @@ export interface RemoteProviderTestResult {
   reachable: boolean;
 }
 
+/** 远端 live 只读状态（后端 RemoteLiveStatus 的 camelCase 版）。 */
+export interface RemoteLiveStatus {
+  /** managed = live 与某张卡一致；unmanaged = 与所有卡都不同；route = 路由托管；empty = 无配置 */
+  state: "managed" | "unmanaged" | "route" | "empty";
+  providerId: string | null;
+  baseUrl: string | null;
+  model: string | null;
+  /** 仅 unmanaged：live 原始配置，用于「导入为新卡片」 */
+  liveConfig: Record<string, unknown> | null;
+}
+
+interface RemoteLiveStatusRaw {
+  state: string;
+  provider_id: string | null;
+  base_url: string | null;
+  model: string | null;
+  live_config: Record<string, unknown> | null;
+}
+
 /** 远端供应商面板数据源（per-target 独立：读该目标机器自己的 SSOT） */
 export interface RemoteProvidersView {
   providers: Record<string, Provider>;
@@ -251,6 +270,21 @@ export interface RemoteProvidersView {
   liveIds: string[];
   /** 该目标（宿主机/容器）per-app 接管开关是否开启（对齐本机 isProxyTakeover） */
   routeProxyEnabled: boolean;
+  /** 非 additive：远端 live 与候选池的关系；additive 为 null */
+  liveStatus: RemoteLiveStatus | null;
+}
+
+function toRemoteLiveStatus(
+  raw: RemoteLiveStatusRaw | null | undefined,
+): RemoteLiveStatus | null {
+  if (!raw) return null;
+  return {
+    state: raw.state as RemoteLiveStatus["state"],
+    providerId: raw.provider_id,
+    baseUrl: raw.base_url,
+    model: raw.model,
+    liveConfig: raw.live_config,
+  };
 }
 
 /** 后端原始视图（snake_case）→ 前端 camelCase 视图 */
@@ -259,6 +293,7 @@ function toRemoteProvidersView(view: {
   current_provider_id: string | null;
   live_ids: string[];
   route_proxy_enabled: boolean;
+  live_status?: RemoteLiveStatusRaw | null;
 }): RemoteProvidersView {
   const providers: Record<string, Provider> = {};
   for (const p of view.providers) {
@@ -269,6 +304,7 @@ function toRemoteProvidersView(view: {
     currentProviderId: view.current_provider_id,
     liveIds: view.live_ids,
     routeProxyEnabled: view.route_proxy_enabled,
+    liveStatus: toRemoteLiveStatus(view.live_status),
   };
 }
 
@@ -285,6 +321,7 @@ export async function getRemoteProviders(
     current_provider_id: string | null;
     live_ids: string[];
     route_proxy_enabled: boolean;
+  live_status?: RemoteLiveStatusRaw | null;
   }>("get_remote_providers", {
     hostId,
     app,
@@ -308,6 +345,7 @@ export async function addRemoteProvider(
     current_provider_id: string | null;
     live_ids: string[];
     route_proxy_enabled: boolean;
+  live_status?: RemoteLiveStatusRaw | null;
   }>("add_remote_provider", {
     hostId,
     app,
@@ -334,6 +372,7 @@ export async function updateRemoteProvider(
     current_provider_id: string | null;
     live_ids: string[];
     route_proxy_enabled: boolean;
+  live_status?: RemoteLiveStatusRaw | null;
   }>("update_remote_provider", {
     hostId,
     app,
@@ -396,6 +435,7 @@ export async function deleteRemoteProvider(
     current_provider_id: string | null;
     live_ids: string[];
     route_proxy_enabled: boolean;
+  live_status?: RemoteLiveStatusRaw | null;
   }>("delete_remote_provider", {
     hostId,
     app,
@@ -418,6 +458,7 @@ export async function removeRemoteProviderFromLive(
     current_provider_id: string | null;
     live_ids: string[];
     route_proxy_enabled: boolean;
+  live_status?: RemoteLiveStatusRaw | null;
   }>("remove_remote_provider_from_live", {
     hostId,
     app,
@@ -1327,5 +1368,58 @@ export async function setRemoteOpenClawAgentsDefaults(
     hostId,
     container: container ?? null,
     defaults,
+  });
+}
+
+/**
+ * 远端「以此供应商打开终端」。
+ *
+ * 用本机设置里的终端类型（cmd / PowerShell / Windows Terminal …）启动 ssh，
+ * 自动把应用托管的公钥装到远端（幂等），之后免密登录。
+ * 后端会校验该供应商已在远端生效；未切换时直接报错，避免验错对象。
+ */
+export async function openRemoteProviderTerminal(params: {
+  hostId: string;
+  app: string;
+  providerId: string;
+  container?: string;
+  cwd?: string;
+  skipPermissions?: boolean;
+  extraArgs?: string;
+}): Promise<void> {
+  return invoke<void>("open_remote_provider_terminal", {
+    hostId: params.hostId,
+    app: params.app,
+    providerId: params.providerId,
+    container: params.container ?? null,
+    cwd: params.cwd ?? null,
+    skipPermissions: params.skipPermissions ?? null,
+    extraArgs: params.extraArgs ?? null,
+  });
+}
+
+/** 远端目录选择器：一个子目录 */
+export interface RemoteDirEntry {
+  name: string;
+  path: string;
+}
+
+/** 远端目录列表 */
+export interface RemoteDirListing {
+  path: string;
+  parent: string | null;
+  entries: RemoteDirEntry[];
+}
+
+/** 列出远端主机 / 容器某目录下的子目录（远端终端的目录选择器）。 */
+export async function listRemoteDirectories(params: {
+  hostId: string;
+  container?: string;
+  path?: string;
+}): Promise<RemoteDirListing> {
+  return invoke<RemoteDirListing>("list_remote_directories", {
+    hostId: params.hostId,
+    container: params.container ?? null,
+    path: params.path ?? null,
   });
 }

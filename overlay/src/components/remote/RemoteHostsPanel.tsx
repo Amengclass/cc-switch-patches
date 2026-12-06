@@ -731,15 +731,14 @@ export const RemoteHostsPanel = React.forwardRef<
                           >
                             {host.name}
                           </span>
-                          {/* 状态徽标照官方 UsageDataSourcesSheet / PromptListItem 的写法：
-                              开 = bg-success-soft + text-success-text，关 = bg-subtle + text-fg-2。
+                          {/* 状态徽标：开 = 与右侧开关同色（--action-bg 橙色），关 = bg-subtle。
                               比灰描边 chip + 小色点醒目得多。 */}
                           <span
                             className={cn(
                               "inline-flex h-[18px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-badge font-medium",
                               host.disabled
                                 ? "bg-subtle text-fg-2"
-                                : "bg-success-soft text-success-text",
+                                : "bg-action text-action-fg",
                             )}
                           >
                             {host.disabled ? (

@@ -1,23 +1,29 @@
 diff --git a/src/App.tsx b/src/App.tsx
-index 5db8477..4bbc0a4 100644
+index 5db8477..d2b082f 100644
 --- a/src/App.tsx
 +++ b/src/App.tsx
-@@ -60,6 +60,22 @@ import {
+@@ -60,6 +60,28 @@ import {
    showCodexUnifyMigrationFinished,
    type CodexUnifyMigrationFinished,
  } from "@/utils/codexHistorySplitHint";
 +import { useRemoteTarget } from "@/hooks/useRemoteTarget";
 +import {
++  useAddRemoteProviderMutation,
 +  useRemoteProvidersQuery,
 +  useSwitchRemoteProviderMutation,
 +} from "@/lib/query/remoteMutations";
++import { RemoteLiveDriftNotice } from "@/components/remote/RemoteLiveDriftNotice";
 +import {
 +  deleteRemoteProvider,
 +  removeRemoteProviderFromLive,
 +  updateRemoteProviderSortOrder,
 +} from "@/lib/api/remote";
 +import { TargetBreadcrumb } from "@/components/remote/TargetBreadcrumb";
-+import { RemoteTargetContext } from "@/components/remote/RemoteTargetContext";
++import {
++  RemoteActiveContext,
++  RemoteTargetContext,
++} from "@/components/remote/RemoteTargetContext";
++import { isDesktopOnlyApp } from "@/lib/appHost";
 +import { RemoteHostsPanel } from "@/components/remote/RemoteHostsPanel";
 +import { BatchApplyPanel } from "@/components/remote/BatchApplyPanel";
 +// RemoteRouteToggle（远端路由接管开关）暂不接：官方 v4.0.4 对路由态有新样式，
@@ -25,7 +31,7 @@ index 5db8477..4bbc0a4 100644
  import { useLastValidValue } from "@/hooks/useLastValidValue";
  import {
    extractErrorMessage,
-@@ -242,10 +258,34 @@ function App() {
+@@ -242,10 +264,34 @@ function App() {
  
    const [activeApp, setActiveApp] = useState<AppId>(getInitialApp);
    const sharedFeatureApp = sharedFeatureAppOf(activeApp);
@@ -60,7 +66,7 @@ index 5db8477..4bbc0a4 100644
    // 进设置前停留的页面：设置目录里的「← 返回」回到这里
    const settingsReturnViewRef = useRef<View>("providers");
    const [openclawConfigTab, setOpenclawConfigTab] =
-@@ -415,12 +455,42 @@ function App() {
+@@ -415,12 +461,43 @@ function App() {
      ? takeoverStatus?.[modeAppId] || false
      : false;
  
@@ -98,13 +104,14 @@ index 5db8477..4bbc0a4 100644
    const providers = useMemo(() => data?.providers ?? {}, [data]);
    const currentProviderId = data?.currentProviderId ?? "";
 +  // 远端目标下的「切换供应商」走远端 mutation（写远端 live），不是本机的。
++  const addRemoteProviderMutation = useAddRemoteProviderMutation();
 +  const switchRemoteProvider = useSwitchRemoteProviderMutation(() => {
 +    void remoteProvidersQuery.refetch();
 +  });
    const isOpenClawView = activeApp === "openclaw" && isAppPage(currentView);
    const { data: openclawHealthWarnings = [] } =
      useOpenClawHealth(isOpenClawView);
-@@ -434,6 +504,8 @@ function App() {
+@@ -434,6 +511,8 @@ function App() {
    } = useProviderActions(
      activeApp,
      isProxyRunning && isCurrentAppTakeoverActive,
@@ -113,7 +120,7 @@ index 5db8477..4bbc0a4 100644
    );
    const handleEnablePiProvider = async (
      provider: Provider,
-@@ -961,6 +1033,10 @@ function App() {
+@@ -961,6 +1040,10 @@ function App() {
      setIsAddOpen(false);
      editProviderStore.close();
      setUsageProvider(null);
@@ -124,7 +131,7 @@ index 5db8477..4bbc0a4 100644
    };
  
    // 整页编辑器里有未保存的修改：先确认，确认放弃后再执行这次导航
-@@ -971,6 +1047,21 @@ function App() {
+@@ -971,6 +1054,21 @@ function App() {
      return true;
    };
  
@@ -146,7 +153,7 @@ index 5db8477..4bbc0a4 100644
    const openSettings = (
      section: SettingsSection = "general",
      appConfigTarget?: AppId,
-@@ -999,11 +1090,31 @@ function App() {
+@@ -999,11 +1097,31 @@ function App() {
      setCurrentView("providers");
    };
  
@@ -178,7 +185,7 @@ index 5db8477..4bbc0a4 100644
      if (managementBusyRef.current) return;
      // 再点当前页不会离开：不弹确认，也不能清掉编辑页的未保存登记
      if (currentViewRef.current === page) return;
-@@ -1103,6 +1214,12 @@ function App() {
+@@ -1103,6 +1221,12 @@ function App() {
      };
    }, []);
  
@@ -191,7 +198,7 @@ index 5db8477..4bbc0a4 100644
    const [launchDashboardOpen, setLaunchDashboardOpen] = useState(false);
    const openHermesWebUI = useOpenHermesWebUI(() =>
      setLaunchDashboardOpen(true),
-@@ -1141,7 +1258,18 @@ function App() {
+@@ -1141,7 +1265,18 @@ function App() {
        // Remove from live config only (for additive mode apps like OpenCode/OpenClaw)
        // Does NOT delete from database - provider remains in the list
        try {
@@ -211,7 +218,7 @@ index 5db8477..4bbc0a4 100644
        } catch (error) {
          const detail = extractErrorMessage(error);
          const description =
-@@ -1179,7 +1307,18 @@ function App() {
+@@ -1179,7 +1314,18 @@ function App() {
        );
      } else {
        try {
@@ -231,7 +238,7 @@ index 5db8477..4bbc0a4 100644
        } catch {
          // useDeleteProviderMutation 的 onError 已经弹了错误 toast；确认框照样关掉
        }
-@@ -1264,36 +1403,41 @@ function App() {
+@@ -1264,36 +1410,41 @@ function App() {
      ) {
        let liveProviderIds: string[] = [];
        try {
@@ -293,7 +300,7 @@ index 5db8477..4bbc0a4 100644
        } catch (error) {
          console.error(
            "[App] Failed to load live provider IDs for duplication",
-@@ -1383,7 +1527,16 @@ function App() {
+@@ -1383,7 +1534,16 @@ function App() {
  
        if (updates.length > 0) {
          try {
@@ -311,7 +318,7 @@ index 5db8477..4bbc0a4 100644
          } catch (error) {
            console.error("[App] Failed to update sort order", error);
            toast.error(
-@@ -1605,7 +1758,10 @@ function App() {
+@@ -1605,7 +1765,10 @@ function App() {
            )}
            {currentView === "hermesMemory" && (
              <Suspense fallback={null}>
@@ -323,25 +330,57 @@ index 5db8477..4bbc0a4 100644
              </Suspense>
            )}
            {appMenu}
-@@ -1662,11 +1818,12 @@ function App() {
+@@ -1662,6 +1825,8 @@ function App() {
      onConfigureUsage: openUsageScriptModal,
      onOpenWebsite: handleOpenWebsite,
      onOpenTerminal:
--      activeApp === "claude" ||
--      activeApp === "codex" ||
--      activeApp === "agy" ||
--      activeApp === "grokbuild" ||
--      activeApp === "copilot"
-+      !isRemoteTarget &&
-+      (activeApp === "claude" ||
-+        activeApp === "codex" ||
-+        activeApp === "agy" ||
-+        activeApp === "grokbuild" ||
-+        activeApp === "copilot")
-         ? setTerminalProvider
-         : undefined,
-     onCreate: () => openAddProvider(currentModeView),
-@@ -1688,7 +1845,19 @@ function App() {
++      // 本机与远端共用同一个确认弹窗（目录 / 跳过权限 / 附加参数）；
++      // 远端只是把目录换成远端路径，提交时走远端终端命令。
+       activeApp === "claude" ||
+       activeApp === "codex" ||
+       activeApp === "agy" ||
+@@ -1674,6 +1839,40 @@ function App() {
+     onSearchOpenChange: setProviderSearchOpen,
+   };
+ 
++  // 远端配置漂移提示：只在 live 与所有卡都不同 / 路由托管时出现，
++  // 放在列表内容区（模式切换条下面），不占卡片位。
++  const remoteLiveDriftNotice = isRemoteTarget ? (
++    <RemoteLiveDriftNotice
++      status={remoteProvidersQuery.data?.liveStatus ?? null}
++      canReapply={Boolean(currentProviderId)}
++      busy={addRemoteProviderMutation.isPending || switchRemoteProvider.isPending}
++      onReapply={() => {
++        if (!remote.remoteTargetId || !currentProviderId) return;
++        switchRemoteProvider.mutate({
++          hostId: remote.remoteTargetId,
++          providerId: currentProviderId,
++          app: activeApp,
++          container: remote.remoteContainerId || undefined,
++        });
++      }}
++      onImport={() => {
++        const live = remoteProvidersQuery.data?.liveStatus;
++        if (!live?.liveConfig || !remote.remoteTargetId) return;
++        addRemoteProviderMutation.mutate({
++          hostId: remote.remoteTargetId,
++          app: activeApp,
++          container: remote.remoteContainerId || undefined,
++          provider: {
++            id: crypto.randomUUID(),
++            name: t("remote.live.importName", { defaultValue: "远端当前配置" }),
++            settingsConfig: live.liveConfig as Record<string, any>,
++            category: "custom",
++          },
++        });
++      }}
++    />
++  ) : null;
++
+   const renderProviderList = () => {
+     if (modeAppId) {
+       const startupFailure = startupFailures.find(
+@@ -1688,7 +1887,19 @@ function App() {
            currentProviderId={currentProviderId}
            isLoading={isLoading}
            scrollRef={providerScrollContainerRef}
@@ -362,7 +401,7 @@ index 5db8477..4bbc0a4 100644
            onOpenRoutingSettings={() => openSettings("routing")}
            needsRouteRequest={
              trayNeedsRoute?.app === modeAppId ? trayNeedsRoute : undefined
-@@ -1701,6 +1870,14 @@ function App() {
+@@ -1701,6 +1912,15 @@ function App() {
                list.filter((failure) => failure.appType !== modeAppId),
              )
            }
@@ -374,10 +413,18 @@ index 5db8477..4bbc0a4 100644
 +          remoteLiveIds={
 +            isRemoteTarget ? remoteProvidersQuery.data?.liveIds : undefined
 +          }
++          liveStatusSlot={remoteLiveDriftNotice}
            {...listCallbacks}
          />
        );
-@@ -1719,15 +1896,30 @@ function App() {
+@@ -1713,21 +1933,37 @@ function App() {
+         className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden px-6 pb-12 pt-4"
+       >
+         <div className="space-y-4">
++          {remoteLiveDriftNotice}
+           <ProviderList
+             {...listCallbacks}
+             providers={providers}
              currentProviderId={currentProviderId}
              appId={activeApp}
              isLoading={isLoading}
@@ -411,7 +458,7 @@ index 5db8477..4bbc0a4 100644
              onRemoveFromConfig={
                appHas(activeApp, "additive")
                  ? (provider) => setConfirmAction({ provider, action: "remove" })
-@@ -1755,11 +1947,55 @@ function App() {
+@@ -1755,11 +1991,55 @@ function App() {
      );
    };
  
@@ -468,7 +515,7 @@ index 5db8477..4bbc0a4 100644
          case "openclawConfig":
            return (
              <>
-@@ -1786,11 +2022,20 @@ function App() {
+@@ -1786,11 +2066,20 @@ function App() {
                  className="min-h-0 flex-1 overflow-y-auto scroll-stable"
                >
                  {openclawConfigTab === "env" ? (
@@ -492,7 +539,7 @@ index 5db8477..4bbc0a4 100644
                  )}
                </div>
              </>
-@@ -1801,7 +2046,11 @@ function App() {
+@@ -1801,7 +2090,11 @@ function App() {
                id="main-content"
                className="min-h-0 flex-1 overflow-y-auto scroll-stable"
              >
@@ -505,7 +552,7 @@ index 5db8477..4bbc0a4 100644
              </div>
            );
          default:
-@@ -1869,17 +2118,26 @@ function App() {
+@@ -1869,17 +2162,26 @@ function App() {
          );
        case "mcp":
          return (
@@ -533,7 +580,7 @@ index 5db8477..4bbc0a4 100644
            />
          );
        case "plugins":
-@@ -1893,6 +2151,7 @@ function App() {
+@@ -1893,6 +2195,7 @@ function App() {
          return (
            <div id="main-content" className="flex min-h-0 flex-1 flex-col">
              <PromptPanel
@@ -541,7 +588,7 @@ index 5db8477..4bbc0a4 100644
                appId={promptsApp}
                apps={APP_IDS_WITH.prompts.filter(
                  (app) =>
-@@ -1902,6 +2161,8 @@ function App() {
+@@ -1902,6 +2205,8 @@ function App() {
                )}
                onAppChange={setPromptsApp}
                onNavigationBlockedChange={setPromptNavigationBusy}
@@ -550,7 +597,7 @@ index 5db8477..4bbc0a4 100644
              />
            </div>
          );
-@@ -1909,12 +2170,23 @@ function App() {
+@@ -1909,12 +2214,23 @@ function App() {
          // 页头（含 ⋯ 菜单）由会话页自己画：菜单里的操作都在页面状态里
          return (
            <SessionManagerPage
@@ -575,7 +622,7 @@ index 5db8477..4bbc0a4 100644
        case "apps":
          return <AppsPage />;
        default:
-@@ -1931,6 +2203,17 @@ function App() {
+@@ -1931,6 +2247,17 @@ function App() {
            onImportSuccess={handleImportSuccess}
            onOpenApps={() => setCurrentView("apps")}
            onOpenApp={selectApp}
@@ -593,16 +640,17 @@ index 5db8477..4bbc0a4 100644
          />
        );
      }
-@@ -1941,6 +2224,8 @@ function App() {
+@@ -1941,6 +2268,9 @@ function App() {
      <WindowControlsContext.Provider
        value={useAppWindowControls ? <WindowControls /> : null}
      >
 +      {/* 远端目标选择器注入给侧栏（见 RemoteTargetContext 的说明） */}
 +      <RemoteTargetContext.Provider value={remoteTargetSelector}>
++      <RemoteActiveContext.Provider value={isRemoteTarget}>
        <div className="flex h-screen overflow-hidden bg-app text-fg-1 selection:bg-action/25">
          <Sidebar
            activeApp={activeApp}
-@@ -1954,6 +2239,7 @@ function App() {
+@@ -1954,6 +2284,7 @@ function App() {
              setSettingsSection(section);
            }}
            onExitSettings={exitSettings}
@@ -610,7 +658,7 @@ index 5db8477..4bbc0a4 100644
            appsUpdateAvailable={
              checkToolUpdatesOnStartup && toolUpdatesAvailable
            }
-@@ -2003,6 +2289,26 @@ function App() {
+@@ -2003,6 +2334,26 @@ function App() {
          </main>
        </div>
  
@@ -622,7 +670,7 @@ index 5db8477..4bbc0a4 100644
 +          open={remote.batchApplyOpen}
 +          onOpenChange={remote.setBatchApplyOpen}
 +          availableApps={APP_IDS.filter(
-+            (a) => visibleApps[a] && a !== "claude-desktop",
++            (a) => visibleApps[a] && !isDesktopOnlyApp(a),
 +          )}
 +          app={remote.batchApplyApp}
 +          onAppChange={remote.setBatchApplyApp}
@@ -637,7 +685,7 @@ index 5db8477..4bbc0a4 100644
        <Suspense fallback={null}>
          {(isAddOpen || hasOpenedAdd) && (
            <AddProviderDialog
-@@ -2011,6 +2317,8 @@ function App() {
+@@ -2011,6 +2362,8 @@ function App() {
              appId={activeApp}
              onSubmit={addProvider}
              modeView={formModeView}
@@ -646,7 +694,7 @@ index 5db8477..4bbc0a4 100644
            />
          )}
  
-@@ -2020,6 +2328,9 @@ function App() {
+@@ -2020,6 +2373,9 @@ function App() {
            onSubmit={handleEditProvider}
            isProxyTakeover={isCurrentAppTakeoverActive}
            currentProviderId={currentProviderId}
@@ -656,10 +704,26 @@ index 5db8477..4bbc0a4 100644
          />
  
          {effectiveUsageProvider && (
-@@ -2111,6 +2422,7 @@ function App() {
+@@ -2041,6 +2397,14 @@ function App() {
+       <OpenTerminalDialog
+         provider={terminalProvider}
+         appId={activeApp}
++        remote={
++          isRemoteTarget
++            ? {
++                hostId: remote.remoteTargetId,
++                container: remote.remoteContainerId || undefined,
++              }
++            : undefined
++        }
+         onClose={() => setTerminalProvider(null)}
+       />
+ 
+@@ -2111,6 +2475,8 @@ function App() {
        />
        <NewLayoutDialog />
        <WhatsNewNotice />
++      </RemoteActiveContext.Provider>
 +      </RemoteTargetContext.Provider>
      </WindowControlsContext.Provider>
    );

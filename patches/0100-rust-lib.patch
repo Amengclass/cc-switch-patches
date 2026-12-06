@@ -1,5 +1,5 @@
 diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
-index 1ccd121..3314d43 100644
+index 1ccd121..71ab185 100644
 --- a/src-tauri/src/lib.rs
 +++ b/src-tauri/src/lib.rs
 @@ -23,6 +23,8 @@ mod dsh_config;
@@ -59,7 +59,7 @@ index 1ccd121..3314d43 100644
  
              Ok(())
          })
-@@ -2008,6 +2021,120 @@ pub fn run() {
+@@ -2008,6 +2021,122 @@ pub fn run() {
              commands::delete_daily_memory_file,
              commands::search_daily_memory_files,
              commands::open_workspace_directory,
@@ -91,6 +91,8 @@ index 1ccd121..3314d43 100644
 +            remote::commands::list_remote_hosts,
 +            remote::commands::save_remote_host,
 +            remote::commands::bootstrap_remote_key,
++            remote::commands::open_remote_provider_terminal,
++            remote::commands::list_remote_directories,
 +            remote::commands::detect_local_ssh_keys,
 +            remote::commands::delete_remote_host,
 +            remote::commands::probe_hosts_online,
@@ -180,7 +182,7 @@ index 1ccd121..3314d43 100644
          ]);
  
      let app = builder
-@@ -2058,6 +2185,8 @@ pub fn run() {
+@@ -2058,6 +2187,8 @@ pub fn run() {
              let app_handle = app_handle.clone();
              tauri::async_runtime::spawn(async move {
                  save_window_state_before_exit(&app_handle);

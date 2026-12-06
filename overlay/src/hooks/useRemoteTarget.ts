@@ -215,10 +215,15 @@ export function useRemoteTarget({
     prevContainerRef.current = remoteContainerId;
   }, [remoteTargetId, remoteContainerId]);
 
-  // 远端目标下没有 claude-desktop 应用：切到远端时若当前 tab 是
-  // claude-desktop，自动切回 claude（sharedFeatureApp 本就映射 claude）。
+  // 远端目标（SSH 宿主机 / 容器）没有桌面环境：桌面型应用在远端无法运行，
+  // 切到远端时若当前 tab 是它们，自动切回 claude。
   useEffect(() => {
-    if (remoteTargetId && activeApp === "claude-desktop") {
+    if (
+      remoteTargetId &&
+      (activeApp === "claude-desktop" ||
+        activeApp === "workbuddy" ||
+        activeApp === "zcode")
+    ) {
       setActiveApp("claude");
     }
   }, [remoteTargetId, activeApp]);

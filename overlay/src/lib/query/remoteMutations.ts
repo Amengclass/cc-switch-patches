@@ -116,6 +116,27 @@ export const useSwitchRemoteProviderMutation = (
     onSuccess: (report, vars) => {
       // 后端已持久化并带回当前供应商 id，直接更新高亮（不再多一次 IPC）
       onSwitched(report.currentProviderId ?? vars.providerId);
+      // 切换会重写远端 live = 新卡片的配置：镜像卡 `default` 立即失效。
+      // 先从缓存里摘掉，避免 refetch 回来前还挂着旧内容的「当前生效」卡；
+      // 下一次后端同步也会按去重规则把它清掉。
+      queryClient.setQueryData<RemoteProvidersView>(
+        [
+          "remoteProviders",
+          vars.hostId,
+          vars.container || "__host__",
+          vars.app,
+        ],
+        (prev) => {
+          if (!prev?.providers.default) return prev;
+          const providers = { ...prev.providers };
+          delete providers.default;
+          return {
+            ...prev,
+            providers,
+            currentProviderId: report.currentProviderId ?? vars.providerId,
+          };
+        },
+      );
       void queryClient.invalidateQueries({
         queryKey: ["providers", vars.app],
       });

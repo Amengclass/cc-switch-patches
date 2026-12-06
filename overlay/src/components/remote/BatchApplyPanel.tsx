@@ -372,7 +372,7 @@ export function BatchApplyPanel({
       footer={
         <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 relative">
           {/* 底部固定条·左侧：Provider 选择（始终可见，不用滚动即可选） */}
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             {/* App 选择器：可选时显示下拉，否则显示固定标识 */}
             {/* App 选择器 */}
             {availableApps && availableApps.length > 1 ? (
@@ -389,7 +389,9 @@ export function BatchApplyPanel({
                         size={16}
                       />
                     ) : null}
-                    <span className="whitespace-nowrap">{appDisplayName}</span>
+                    <span className="max-w-[96px] truncate" title={appDisplayName}>
+                      {appDisplayName}
+                    </span>
                   </button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-auto min-w-0 p-1.5" sideOffset={6}>
@@ -426,15 +428,17 @@ export function BatchApplyPanel({
                     size={16}
                   />
                 ) : null}
-                <span className="whitespace-nowrap">{appDisplayName}</span>
+                <span className="max-w-[96px] truncate" title={appDisplayName}>
+                  {appDisplayName}
+                </span>
               </span>
             )}
             <span className="whitespace-nowrap text-body text-fg-2">
               {t("batchApply.source")}
             </span>
             <Select value={sourceKey} onValueChange={setSourceKey}>
-              <SelectTrigger className="h-9 max-w-[200px]">
-                <SelectValue />
+              <SelectTrigger className="h-9 w-[170px] min-w-0 shrink-0">
+                <SelectValue className="truncate" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="local">
@@ -460,8 +464,9 @@ export function BatchApplyPanel({
               onValueChange={setProviderId}
               disabled={providerList.length === 0}
             >
-              <SelectTrigger className="h-9 max-w-[220px]">
+              <SelectTrigger className="h-9 w-[130px] min-w-0 shrink-0">
                 <SelectValue
+                  className="truncate"
                   placeholder={t("batchApply.noProvider")}
                 />
               </SelectTrigger>

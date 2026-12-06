@@ -1587,8 +1587,559 @@ index a5e5cdc..4b00de3 100644
      />
    );
  }
+diff --git a/src/components/providers/OpenTerminalDialog.tsx b/src/components/providers/OpenTerminalDialog.tsx
+index 8835335..7188bf9 100644
+--- a/src/components/providers/OpenTerminalDialog.tsx
++++ b/src/components/providers/OpenTerminalDialog.tsx
+@@ -1,7 +1,7 @@
+-import { useEffect, useState } from "react";
++import { useCallback, useEffect, useRef, useState } from "react";
+ import { useTranslation } from "react-i18next";
+ import { useQuery, useQueryClient } from "@tanstack/react-query";
+-import { Folder, Loader2, X } from "lucide-react";
++import { ArrowUp, ChevronRight, Folder, Loader2, X } from "lucide-react";
+ import {
+   Dialog,
+   DialogContent,
+@@ -15,6 +15,11 @@ import { Checkbox } from "@/components/ui/checkbox";
+ import { Input } from "@/components/ui/input";
+ import { Notice } from "@/components/ui/notice";
+ import { providersApi, settingsApi } from "@/lib/api";
++import {
++  listRemoteDirectories,
++  openRemoteProviderTerminal,
++  type RemoteDirListing,
++} from "@/lib/api/remote";
+ import {
+   agyAuthStatusQuery,
+   invalidateAgyLoginCaches,
+@@ -93,6 +98,46 @@ function writeExtraArgs(appId: AppId, value: string) {
+   }
+ }
+ 
++/** 远端工作目录按「主机 + 容器」分别记住；空串 = 登录目录。 */
++const remoteDirKey = (hostId: string, container?: string) =>
++  `cc-switch:terminal:remote-dir:${hostId}:${container ?? "host"}`;
++
++function readRemoteDir(hostId: string, container?: string): string {
++  try {
++    return window.localStorage.getItem(remoteDirKey(hostId, container)) ?? "";
++  } catch {
++    return "";
++  }
++}
++
++function writeRemoteDir(
++  hostId: string,
++  container: string | undefined,
++  value: string,
++) {
++  try {
++    if (value)
++      window.localStorage.setItem(remoteDirKey(hostId, container), value);
++    else window.localStorage.removeItem(remoteDirKey(hostId, container));
++  } catch {
++    // 同上
++  }
++}
++
++/** 面包屑：`/root/.claude` → `/` › `root` › `.claude`，每段都能点回去。 */
++function remotePathSegments(path?: string): { label: string; path: string }[] {
++  if (!path) return [];
++  const names = path.split("/").filter(Boolean);
++  if (names.length === 0) return [{ label: "/", path: "/" }];
++  const items = [{ label: "/", path: "/" }];
++  let current = "";
++  for (const name of names) {
++    current += `/${name}`;
++    items.push({ label: name, path: current });
++  }
++  return items;
++}
++
+ /** 最后一段当名字、其余当所在位置：路径长时项目名最要紧，不能被截掉 */
+ function splitPath(dir: string): { name: string; parent: string } {
+   const trimmed = dir.replace(/[\\/]+$/, "");
+@@ -225,6 +270,8 @@ interface OpenTerminalDialogProps {
+   /** 有值即打开 */
+   provider: Provider | null;
+   appId: AppId;
++  /** 有值 = 远端目标：目录换成远端路径输入，提交走远端终端命令。 */
++  remote?: { hostId: string; container?: string };
+   onClose: () => void;
+ }
+ 
+@@ -235,11 +282,22 @@ interface OpenTerminalDialogProps {
+ export function OpenTerminalDialog({
+   provider,
+   appId,
++  remote,
+   onClose,
+ }: OpenTerminalDialogProps) {
+   const { t } = useTranslation();
++  const remoteMode = Boolean(remote);
++  const remoteHostId = remote?.hostId;
++  const remoteContainer = remote?.container;
+   const [recent, setRecent] = useState<string[]>([]);
+   const [dir, setDir] = useState<string | null>(null);
++  const [remoteDir, setRemoteDir] = useState("");
++  const [listing, setListing] = useState<RemoteDirListing | null>(null);
++  const [loadingDir, setLoadingDir] = useState(false);
++  const [editingPath, setEditingPath] = useState(false);
++  const [pathDraft, setPathDraft] = useState("");
++  const [pathBase, setPathBase] = useState("");
++  const crumbsRef = useRef<HTMLDivElement | null>(null);
+   const [opening, setOpening] = useState(false);
+   const [skipPermissions, setSkipPermissions] = useState(false);
+   const [extraArgs, setExtraArgs] = useState("");
+@@ -248,6 +306,7 @@ export function OpenTerminalDialog({
+ 
+   // Antigravity 官方卡绑了账号：打开前会把 agy 的全局登录切过去，先说清楚
+   const boundAgyAccount =
++    !remoteMode &&
+     appId === "agy" &&
+     provider &&
+     provider.category === "official" &&
+@@ -271,16 +330,84 @@ export function OpenTerminalDialog({
+     !useCurrentAgyLogin &&
+     !agyBindingMissing &&
+     agyStatus.default_account_id !== boundAgyAccount;
++  // 列目录并把 remoteDir 跟到当前路径：底部「打开终端」直接用这个值。
++  const loadRemoteDir = useCallback(
++    async (path?: string): Promise<boolean> => {
++      if (!remoteHostId) return false;
++      setLoadingDir(true);
++      try {
++        const result = await listRemoteDirectories({
++          hostId: remoteHostId,
++          container: remoteContainer,
++          path: path || undefined,
++        });
++        setListing(result);
++        setRemoteDir(result.path);
++        return true;
++      } catch (error) {
++        const message = extractErrorMessage(error);
++        toast.error(
++          t("provider.terminalOpenFailed") + (message ? `: ${message}` : ""),
++        );
++        return false;
++      } finally {
++        setLoadingDir(false);
++      }
++    },
++    [remoteHostId, remoteContainer, t],
++  );
++
+   useEffect(() => {
+-    if (!provider) return;
+-    const stored = readRecent();
+-    setRecent(stored);
+-    setDir(stored[0] ?? null);
++    if (!provider?.id) return;
++    if (remoteMode && remoteHostId) {
++      setRecent([]);
++      setDir(null);
++      const stored = readRemoteDir(remoteHostId, remoteContainer);
++      setRemoteDir(stored);
++      setEditingPath(false);
++      setPathDraft("");
++      setListing(null);
++      setLoadingDir(false);
++      void loadRemoteDir(stored || undefined);
++    } else {
++      const stored = readRecent();
++      setRecent(stored);
++      setDir(stored[0] ?? null);
++      setRemoteDir("");
++    }
+     setSkipPermissions(readSkipPermissions(appId));
+     setExtraArgs(readExtraArgs(appId));
+     setAgyUseCurrentLogin(false);
+     setOpening(false);
+-  }, [provider, appId]);
++    // 依赖 provider.id 而非对象身份：查询刷新会产生新对象，
++    // 若重置状态会把用户正在输入的目录/打开中的状态抹掉。
++  }, [
++    provider?.id,
++    appId,
++    remoteMode,
++    remoteHostId,
++    remoteContainer,
++    loadRemoteDir,
++  ]);
++
++  const beginPathEdit = () => {
++    const current = listing?.path ?? remoteDir;
++    setPathDraft(current);
++    setPathBase(current);
++    setEditingPath(true);
++  };
++
++  const commitPathEdit = async () => {
++    const next = pathDraft.trim();
++    const ok = await loadRemoteDir(next || undefined);
++    if (ok) setEditingPath(false);
++  };
++
++  // 路径很长时把面包屑滚到最右，保证当前目录始终可见
++  useEffect(() => {
++    const el = crumbsRef.current;
++    if (el) el.scrollLeft = el.scrollWidth;
++  }, [listing?.path, remoteDir, editingPath]);
+ 
+   const handleChoose = async () => {
+     try {
+@@ -301,19 +428,36 @@ export function OpenTerminalDialog({
+   };
+ 
+   const handleOpen = async () => {
+-    if (!provider || !dir || opening) return;
++    if (!provider || opening) return;
++    if (remoteMode && !remoteHostId) return;
++    if (!remoteMode && !dir) return;
+     setOpening(true);
+     const args = extraArgs.trim();
+     try {
+-      await providersApi.openTerminal(provider.id, appId, {
+-        cwd: dir,
+-        skipPermissions,
+-        ...(args ? { extraArgs: args } : {}),
+-        ...(useCurrentAgyLogin ? { agyUseCurrentLogin: true } : {}),
+-      });
+-      writeRecent(
+-        [dir, ...recent.filter((item) => item !== dir)].slice(0, MAX_RECENT),
+-      );
++      if (remoteMode && remoteHostId) {
++        const cwd = remoteDir.trim();
++        await openRemoteProviderTerminal({
++          hostId: remoteHostId,
++          container: remoteContainer,
++          app: appId,
++          providerId: provider.id,
++          cwd: cwd || undefined,
++          skipPermissions,
++          extraArgs: args || undefined,
++        });
++        writeRemoteDir(remoteHostId, remoteContainer, cwd);
++      } else {
++        const cwd = dir!;
++        await providersApi.openTerminal(provider.id, appId, {
++          cwd,
++          skipPermissions,
++          ...(args ? { extraArgs: args } : {}),
++          ...(useCurrentAgyLogin ? { agyUseCurrentLogin: true } : {}),
++        });
++        writeRecent(
++          [cwd, ...recent.filter((item) => item !== cwd)].slice(0, MAX_RECENT),
++        );
++      }
+       writeSkipPermissions(appId, skipPermissions);
+       writeExtraArgs(appId, args);
+       toast.success(t("provider.terminalOpened"));
+@@ -341,20 +485,59 @@ export function OpenTerminalDialog({
+         if (!open && !opening) onClose();
+       }}
+     >
+-      <DialogContent className="max-w-md" zIndex="alert">
++      <DialogContent
++        className="max-w-md"
++        zIndex="alert"
++        onEscapeKeyDown={(event) => {
++          // 编辑路径时 Esc 只退出编辑，不关整个弹窗（Radix 的默认 Esc 会关闭）
++          if (editingPath) {
++            event.preventDefault();
++            setRemoteDir(pathBase);
++            setPathDraft(pathBase);
++            setEditingPath(false);
++          }
++        }}
++      >
+         <DialogHeader>
+-          <DialogTitle>{t("provider.openTerminalDialog.title")}</DialogTitle>
++          <DialogTitle>
++            {remoteMode
++              ? t("provider.openTerminalDialog.remoteTitle", {
++                  defaultValue: "在远端打开终端",
++                })
++              : t("provider.openTerminalDialog.title")}
++          </DialogTitle>
+           <DialogDescription>
+-            {t("provider.openTerminalDialog.description", {
+-              name: provider?.name ?? "",
+-              app: TERMINAL_APP_NAMES[appId] ?? "Claude Code",
+-            })}
++            {remoteMode
++              ? t("provider.openTerminalDialog.remoteDescription", {
++                  defaultValue:
++                    "会在远端主机上打开一个终端，用 {{app}} 当前生效的配置启动。首次使用会自动配置免密登录。",
++                  name: provider?.name ?? "",
++                  app: TERMINAL_APP_NAMES[appId] ?? "Claude Code",
++                })
++              : t("provider.openTerminalDialog.description", {
++                  name: provider?.name ?? "",
++                  app: TERMINAL_APP_NAMES[appId] ?? "Claude Code",
++                })}
+           </DialogDescription>
+         </DialogHeader>
+ 
+         {/* 正文单独滚动，确认按钮固定在底部：窗口矮、提示多、最近目录多时也点得到（#9478） */}
+         <div className="min-h-0 flex-auto space-y-4 overflow-y-auto px-6 py-3">
+-          {provider && terminalIsIsolated(provider, appId) && (
++          {remoteMode && (
++            <Notice
++              tone="neutral"
++              title={t("provider.openTerminalDialog.remoteNoticeTitle", {
++                defaultValue: "远端终端",
++              })}
++            >
++              {t("provider.openTerminalDialog.remoteNoticeBody", {
++                defaultValue:
++                  "读的是远端当前生效的配置；如果这张卡还没在远端切换，会提示你先切换。首次使用会向该主机写入 CC Switch 托管公钥（authorized_keys），之后免密登录。终端类型跟随设置里的「首选终端」。",
++              })}
++            </Notice>
++          )}
++
++          {!remoteMode && provider && terminalIsIsolated(provider, appId) && (
+             <Notice title={t("provider.openTerminalDialog.isolationTitle")}>
+               {/* Antigravity 的 Key 卡在私有目录里有自己的 config.json，和 Claude Code 一样固定用这张卡 */}
+               {t(
+@@ -408,34 +591,198 @@ export function OpenTerminalDialog({
+             </label>
+           )}
+ 
+-          <div className="flex items-center gap-2">
+-            <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control border border-border bg-subtle px-3 py-2">
+-              <Folder
+-                className="h-4 w-4 shrink-0 text-fg-3"
+-                strokeWidth={1.5}
+-              />
+-              {dir ? (
+-                <DirLabel dir={dir} />
+-              ) : (
+-                <span className="text-body text-fg-3">
+-                  {t("provider.openTerminalDialog.noDir")}
+-                </span>
+-              )}
++          {remoteMode ? (
++            <div className="space-y-1.5 rounded-control bg-subtle p-1.5">
++              <div className="flex items-center gap-1">
++                <Button
++                  type="button"
++                  variant="ghost"
++                  size="icon-compact"
++                  className="h-7 w-7 shrink-0 text-fg-2 hover:bg-transparent"
++                  title={t("provider.openTerminalDialog.remoteUp", {
++                    defaultValue: "上一级",
++                  })}
++                  aria-label={t("provider.openTerminalDialog.remoteUp", {
++                    defaultValue: "上一级",
++                  })}
++                  disabled={!listing?.parent || loadingDir || opening}
++                  onClick={() => {
++                    const parent = listing?.parent;
++                    if (parent) void loadRemoteDir(parent);
++                  }}
++                >
++                  <ArrowUp className="h-4 w-4" strokeWidth={1.5} />
++                </Button>
++                <div
++                  className="flex h-7 min-w-0 flex-1 items-center gap-0.5 rounded-control border border-border bg-surface px-1.5 transition-colors focus-within:border-ring"
++                  title={
++                    editingPath
++                      ? undefined
++                      : t("provider.openTerminalDialog.remotePathHint", {
++                          defaultValue: "点击可输入路径",
++                        })
++                  }
++                  onClick={() => {
++                    if (!editingPath && !opening && !loadingDir)
++                      beginPathEdit();
++                  }}
++                >
++                  {editingPath ? (
++                    <input
++                      autoFocus
++                      value={pathDraft}
++                      disabled={opening || loadingDir}
++                      onChange={(event) => {
++                        setPathDraft(event.target.value);
++                        // 路径框就是唯一输入源：即使没按 Enter，直接点「打开终端」
++                        // 也用这里输入的值。
++                        setRemoteDir(event.target.value);
++                      }}
++                      onFocus={(event) => event.currentTarget.select()}
++                      onKeyDown={(event) => {
++                        if (
++                          event.nativeEvent.isComposing ||
++                          event.nativeEvent.keyCode === 229
++                        )
++                          return;
++                        if (event.key === "Enter") {
++                          event.preventDefault();
++                          void commitPathEdit();
++                        } else if (event.key === "Escape") {
++                          event.preventDefault();
++                          // 不让 Radix 的 Esc 监听继续冒泡，否则会把整个弹窗关掉
++                          event.stopPropagation();
++                          // Esc = 放弃这次输入，回到进入编辑前的目录
++                          setRemoteDir(pathBase);
++                          setPathDraft(pathBase);
++                          setEditingPath(false);
++                        }
++                      }}
++                      onBlur={() => setEditingPath(false)}
++                      placeholder="~"
++                      spellCheck={false}
++                      autoCapitalize="off"
++                      autoCorrect="off"
++                      className="h-full w-full min-w-0 border-0 bg-transparent p-0 font-mono text-caption text-fg-1 outline-none focus-visible:outline-none placeholder:text-fg-3"
++                    />
++                  ) : (
++                    <>
++                      <div
++                        ref={crumbsRef}
++                        className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
++                      >
++                        {remotePathSegments(listing?.path ?? remoteDir).map(
++                          (segment, index, segments) => (
++                            <span
++                              key={segment.path}
++                              className="flex shrink-0 items-center gap-0.5"
++                            >
++                              {index > 0 && (
++                                <ChevronRight
++                                  className="h-3 w-3 shrink-0 text-fg-3"
++                                  strokeWidth={1.5}
++                                />
++                              )}
++                              <button
++                                type="button"
++                                disabled={loadingDir || opening}
++                                title={segment.path}
++                                onClick={(event) => {
++                                  event.stopPropagation();
++                                  void loadRemoteDir(segment.path);
++                                }}
++                                className={cn(
++                                  "rounded-control px-1 py-0.5 font-mono text-caption hover:bg-subtle disabled:pointer-events-none",
++                                  index === segments.length - 1
++                                    ? "text-fg-1"
++                                    : "text-fg-2",
++                                )}
++                              >
++                                {segment.label}
++                              </button>
++                            </span>
++                          ),
++                        )}
++                      </div>
++                      {remotePathSegments(listing?.path ?? remoteDir).length ===
++                        0 && (
++                        <span className="font-mono text-caption text-fg-3">
++                          ~
++                        </span>
++                      )}
++                      {loadingDir && (
++                        <Loader2 className="ms-1 h-3.5 w-3.5 shrink-0 animate-spin text-fg-3" />
++                      )}
++                    </>
++                  )}
++                </div>
++              </div>
++              <div className="max-h-48 overflow-y-auto [scrollbar-gutter:stable] rounded-control border border-border bg-surface">
++                {listing && listing.entries.length > 0 ? (
++                  listing.entries.map((entry) => (
++                    <button
++                      key={entry.path}
++                      type="button"
++                      disabled={loadingDir}
++                      onClick={() => void loadRemoteDir(entry.path)}
++                      className="flex w-full items-center gap-2 px-2 py-1 text-start hover:bg-subtle disabled:pointer-events-none"
++                    >
++                      <Folder
++                        className="h-3.5 w-3.5 shrink-0 text-fg-3"
++                        strokeWidth={1.5}
++                      />
++                      <span className="min-w-0 truncate text-body text-fg-1">
++                        {entry.name}
++                      </span>
++                    </button>
++                  ))
++                ) : (
++                  <div className="px-2 py-3 text-caption text-fg-3">
++                    {loadingDir
++                      ? t("provider.openTerminalDialog.remoteLoading", {
++                          defaultValue: "加载中…",
++                        })
++                      : listing
++                        ? t("provider.openTerminalDialog.remoteEmptyDir", {
++                            defaultValue: "没有子目录",
++                          })
++                        : t("provider.openTerminalDialog.remoteNotLoaded", {
++                            defaultValue: "目录未加载，可点击路径手动输入",
++                          })}
++                  </div>
++                )}
++              </div>
+             </div>
+-            <Button
+-              type="button"
+-              variant="neutral"
+-              size="compact"
+-              disabled={opening}
+-              onClick={() => void handleChoose()}
+-            >
+-              {dir
+-                ? t("provider.openTerminalDialog.change")
+-                : t("provider.openTerminalDialog.choose")}
+-            </Button>
+-          </div>
++          ) : (
++            <div className="flex items-center gap-2">
++              <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control border border-border bg-subtle px-3 py-2">
++                <Folder
++                  className="h-4 w-4 shrink-0 text-fg-3"
++                  strokeWidth={1.5}
++                />
++                {dir ? (
++                  <DirLabel dir={dir} />
++                ) : (
++                  <span className="text-body text-fg-3">
++                    {t("provider.openTerminalDialog.noDir")}
++                  </span>
++                )}
++              </div>
++              <Button
++                type="button"
++                variant="neutral"
++                size="compact"
++                disabled={opening}
++                onClick={() => void handleChoose()}
++              >
++                {dir
++                  ? t("provider.openTerminalDialog.change")
++                  : t("provider.openTerminalDialog.choose")}
++              </Button>
++            </div>
++          )}
+ 
+-          {otherRecent.length > 0 && (
++          {!remoteMode && otherRecent.length > 0 && (
+             <div className="space-y-1">
+               <div className="text-caption text-fg-3">
+                 {t("provider.openTerminalDialog.recent")}
+@@ -535,7 +882,7 @@ export function OpenTerminalDialog({
+           </Button>
+           <Button
+             type="button"
+-            disabled={!dir || opening}
++            disabled={remoteMode ? opening : !dir || opening}
+             onClick={() => void handleOpen()}
+           >
+             {opening && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
 diff --git a/src/components/providers/ProviderCard.tsx b/src/components/providers/ProviderCard.tsx
-index 45859be..01b892b 100644
+index 45859be..60b6f54 100644
 --- a/src/components/providers/ProviderCard.tsx
 +++ b/src/components/providers/ProviderCard.tsx
 @@ -86,6 +86,9 @@ interface ProviderCardProps {
@@ -1650,7 +2201,46 @@ index 45859be..01b892b 100644
                    inline={true}
                  />
                )}
-@@ -810,6 +825,8 @@ export function ProviderCard({
+@@ -784,20 +799,28 @@ export function ProviderCard({
+                   : undefined
+             }
+             onOpenTerminal={
+-              onOpenTerminal && terminalAvailable(provider, appId, isCurrent)
++              onOpenTerminal &&
++              // 远端终端跑在远端的 live 配置上，本地这套「路由 / 隔离」判定不适用；
++              // 是否已切换由后端校验并给出明确提示。
++              (remoteTargetId ||
++                terminalAvailable(provider, appId, isCurrent))
+                 ? () => onOpenTerminal(provider)
+                 : undefined
+             }
+-            openTerminalIsolated={terminalIsIsolated(provider, appId)}
++            openTerminalIsolated={
++              !remoteTargetId && terminalIsIsolated(provider, appId)
++            }
+             openTerminalDisabledReason={
+-              terminalNeedsRoute(provider, appId)
+-                ? t("provider.openTerminalNeedsRoute")
+-                : // Copilot 自带模型卡要先写进 providers.json，终端才能用 --model 选到它
+-                  appId === "copilot" &&
+-                    !isOfficial &&
+-                    provider.meta?.liveConfigManaged !== true
+-                  ? t("copilot.terminalNeedsAdd")
+-                  : undefined
++              remoteTargetId
++                ? undefined
++                : terminalNeedsRoute(provider, appId)
++                  ? t("provider.openTerminalNeedsRoute")
++                  : // Copilot 自带模型卡要先写进 providers.json，终端才能用 --model 选到它
++                    appId === "copilot" &&
++                      !isOfficial &&
++                      provider.meta?.liveConfigManaged !== true
++                    ? t("copilot.terminalNeedsAdd")
++                    : undefined
+             }
+           />
+         </div>
+@@ -810,6 +833,8 @@ export function ProviderCard({
              providerId={provider.id}
              appId={appId}
              usageEnabled={usageEnabled}
@@ -2307,9 +2897,18 @@ index 5ec0aa7..7f082f2 100644
    ]);
  
 diff --git a/src/components/providers/mode/SwitchModePanel.tsx b/src/components/providers/mode/SwitchModePanel.tsx
-index 2a196c3..6cad95c 100644
+index 2a196c3..2b58f04 100644
 --- a/src/components/providers/mode/SwitchModePanel.tsx
 +++ b/src/components/providers/mode/SwitchModePanel.tsx
+@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
+ import { badgeVariants } from "@/components/ui/badge";
+ import { HoverTip } from "@/components/ui/hover-tip";
+ import { cn } from "@/lib/utils";
+-import { useEffect, useMemo, useState, type RefObject } from "react";
++import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
+ import { useTranslation } from "react-i18next";
+ import { useQueryClient } from "@tanstack/react-query";
+ import { toast } from "@/lib/toast";
 @@ -10,6 +10,7 @@ import type { Provider } from "@/types";
  import type { AppMode, StartupAttachFailure } from "@/types/proxy";
  import { settingsApi } from "@/lib/api";
@@ -2318,7 +2917,7 @@ index 2a196c3..6cad95c 100644
  import { proxyApi } from "@/lib/api/proxy";
  import { useSettingsQuery } from "@/lib/query";
  import {
-@@ -88,6 +89,13 @@ interface SwitchModePanelProps extends ListCallbacks {
+@@ -88,6 +89,15 @@ interface SwitchModePanelProps extends ListCallbacks {
    onNeedsRouteHandled?: () => void;
    /** 正在看的那格变了：新增 / 编辑供应商按它选表单布局。需要是稳定的回调 */
    onViewChange?: (app: AppIdWith<"routeMode">, view: AppMode) => void;
@@ -2329,10 +2928,12 @@ index 2a196c3..6cad95c 100644
 +  remoteRouteEnabled?: boolean;
 +  /** 远端目标下的 live 供应商 ID 集合（additive 按钮态用） */
 +  remoteLiveIds?: string[];
++  /** 远端 live 只读状态条：放在列表内容区顶部，避免顶动模式切换条 */
++  liveStatusSlot?: ReactNode;
  }
  
  /** Gemini CLI、Grok Build、Claude Desktop 没有聚合模式（Q6）：那一格隐藏，前两格位置不变。 */
-@@ -112,18 +120,38 @@ export function SwitchModePanel({
+@@ -112,18 +122,39 @@ export function SwitchModePanel({
    needsRouteRequest,
    onNeedsRouteHandled,
    onViewChange,
@@ -2340,6 +2941,7 @@ index 2a196c3..6cad95c 100644
 +  remoteContainerId,
 +  remoteRouteEnabled = false,
 +  remoteLiveIds,
++  liveStatusSlot,
    ...listCallbacks
  }: SwitchModePanelProps) {
    const { t } = useTranslation();
@@ -2377,7 +2979,7 @@ index 2a196c3..6cad95c 100644
  
    // 离开页面再回来、或生效的模式变了，一律落在生效的那格（「查看中」不持久化）
    const [view, setView] = useState<AppMode>(active);
-@@ -149,7 +177,7 @@ export function SwitchModePanel({
+@@ -149,7 +180,7 @@ export function SwitchModePanel({
    const { data: stack } = useProxyStack(app, appHas(app, "stack"));
    const setStackMember = useSetProxyStackMember();
    const adoptCatalog = useAdoptCodexStackCatalog();
@@ -2386,7 +2988,7 @@ index 2a196c3..6cad95c 100644
    const desktopMessages = useDesktopConfigMessages(app === "claude-desktop");
  
    const [dialog, setDialog] = useState<ModeDialogState | null>(null);
-@@ -207,11 +235,32 @@ export function SwitchModePanel({
+@@ -207,11 +238,32 @@ export function SwitchModePanel({
      if (!updates) return;
      const target = updates.findIndex((update) => update.id === provider.id);
      try {
@@ -2424,7 +3026,7 @@ index 2a196c3..6cad95c 100644
        toast.success(
          t("mode.queueMoved", { name: provider.name, position: target + 1 }),
        );
-@@ -241,9 +290,10 @@ export function SwitchModePanel({
+@@ -241,9 +293,10 @@ export function SwitchModePanel({
      view,
      directId,
      routeId,
@@ -2438,7 +3040,7 @@ index 2a196c3..6cad95c 100644
      serviceRunning,
      routingReason: (provider: Provider) =>
        getRoutingReason(app, provider, t) ?? "",
-@@ -258,12 +308,17 @@ export function SwitchModePanel({
+@@ -258,12 +311,17 @@ export function SwitchModePanel({
        exitAndUse,
        routeTo: (provider: Provider) => void onSwitch(provider),
        queueAdd: (provider: Provider) =>
@@ -2459,7 +3061,7 @@ index 2a196c3..6cad95c 100644
          setStackMember.mutate({
            appType: app,
            providerId: provider.id,
-@@ -271,6 +326,7 @@ export function SwitchModePanel({
+@@ -271,6 +329,7 @@ export function SwitchModePanel({
          });
        },
        stackRemove: (provider: Provider) => {
@@ -2467,7 +3069,7 @@ index 2a196c3..6cad95c 100644
          setStackMember.mutate({
            appType: app,
            providerId: provider.id,
-@@ -286,6 +342,7 @@ export function SwitchModePanel({
+@@ -286,6 +345,7 @@ export function SwitchModePanel({
    };
  
    // 页头始终显示实际生效的连接，不跟随正在浏览的模式页签。
@@ -2475,7 +3077,7 @@ index 2a196c3..6cad95c 100644
    const routeTarget = failoverOn ? t("mode.status.byQueue") : nameOf(routeId);
    const otherMembers = (stack?.members ?? []).filter(
      (member) => member.providerId !== routeId,
-@@ -608,7 +665,7 @@ export function SwitchModePanel({
+@@ -608,7 +668,7 @@ export function SwitchModePanel({
          view={view}
          onView={setView}
          failover={
@@ -2484,7 +3086,7 @@ index 2a196c3..6cad95c 100644
              ? {
                  enabled: failoverOn,
                  disabled: setFailover.isPending,
-@@ -617,7 +674,7 @@ export function SwitchModePanel({
+@@ -617,7 +677,7 @@ export function SwitchModePanel({
              : undefined
          }
          onOpenRouteSettings={
@@ -2493,7 +3095,15 @@ index 2a196c3..6cad95c 100644
              ? () => setRouteSettingsOpen(true)
              : undefined
          }
-@@ -644,6 +701,9 @@ export function SwitchModePanel({
+@@ -633,6 +693,7 @@ export function SwitchModePanel({
+         id="main-content"
+         className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden px-6 pb-12 pt-3"
+       >
++        {liveStatusSlot}
+         {notices.length > 0 && (
+           <div role="status" className="mb-3 flex flex-col gap-2">
+             {notices}
+@@ -644,6 +705,9 @@ export function SwitchModePanel({
            currentProviderId={currentProviderId}
            appId={app}
            isLoading={isLoading}
@@ -3227,7 +3837,7 @@ index 8b3e274..15b8deb 100644
          onCancel={() => setConfirmExitAll(false)}
        />
 diff --git a/src/components/shell/Sidebar.tsx b/src/components/shell/Sidebar.tsx
-index 7785a55..252de07 100644
+index 7785a55..eec755d 100644
 --- a/src/components/shell/Sidebar.tsx
 +++ b/src/components/shell/Sidebar.tsx
 @@ -1,4 +1,4 @@
@@ -3236,7 +3846,7 @@ index 7785a55..252de07 100644
  import { useTranslation } from "react-i18next";
  import { useQuery } from "@tanstack/react-query";
  import { getVersion } from "@tauri-apps/api/app";
-@@ -21,12 +21,14 @@ import {
+@@ -21,12 +21,18 @@ import {
    Server,
    Settings,
    SlidersHorizontal,
@@ -3247,11 +3857,15 @@ index 7785a55..252de07 100644
  import { orderAppIds } from "@/config/appConfig";
  import type { GlobalPage, SettingsSection, View } from "@/lib/navigation";
  import { isAppPage } from "@/lib/navigation";
-+import { RemoteTargetContext } from "@/components/remote/RemoteTargetContext";
++import {
++  RemoteActiveContext,
++  RemoteTargetContext,
++} from "@/components/remote/RemoteTargetContext";
++import { isDesktopOnlyApp } from "@/lib/appHost";
  import { SkillsIcon } from "@/components/BrandIcons";
  import { useUpdate } from "@/contexts/UpdateContext";
  import { useSidebarCollapsed } from "@/hooks/useSidebarCollapsed";
-@@ -64,6 +66,8 @@ interface SidebarProps {
+@@ -64,6 +70,8 @@ interface SidebarProps {
    onExitSettings: () => void;
    /** 打开了「启动时检查应用更新」并且查到了新版本 */
    appsUpdateAvailable?: boolean;
@@ -3260,7 +3874,7 @@ index 7785a55..252de07 100644
  }
  
  type DirectoryProps = SidebarProps & { collapsed: boolean };
-@@ -78,9 +82,14 @@ export function Sidebar(props: SidebarProps) {
+@@ -78,9 +86,14 @@ export function Sidebar(props: SidebarProps) {
    const { t } = useTranslation();
    const navRef = useRef<HTMLElement>(null);
    const { collapsed, toggle, width } = useSidebarCollapsed(navRef);
@@ -3276,7 +3890,7 @@ index 7785a55..252de07 100644
    return (
      <nav
        ref={navRef}
-@@ -97,6 +106,12 @@ export function Sidebar(props: SidebarProps) {
+@@ -97,6 +110,12 @@ export function Sidebar(props: SidebarProps) {
          {t("nav.skipToContent")}
        </a>
        <SidebarTopBar collapsed={collapsed} onToggle={toggle} />
@@ -3289,7 +3903,7 @@ index 7785a55..252de07 100644
        {inSettings ? (
          <SettingsDirectory {...props} collapsed={collapsed} />
        ) : (
-@@ -106,6 +121,49 @@ export function Sidebar(props: SidebarProps) {
+@@ -106,6 +125,49 @@ export function Sidebar(props: SidebarProps) {
    );
  }
  
@@ -3339,7 +3953,17 @@ index 7785a55..252de07 100644
  function SidebarTopBar({
    collapsed,
    onToggle,
-@@ -275,6 +333,13 @@ function MainDirectory({
+@@ -234,6 +296,9 @@ function MainDirectory({
+   const apps = orderAppIds(settings?.appOrder).filter(
+     (app) => visibleApps[app],
+   );
++  // 远端目标（SSH 宿主机 / 容器）没有桌面环境：桌面型应用不可选，
++  // 否则用户会以为能在远端跑（它改的配置在远端也没有运行时去读）。
++  const remoteActive = useContext(RemoteActiveContext);
+   const onAppPage = isAppPage(view);
+ 
+   // 选了的项里是 0 的不写（没配定价时金额总是 0）；命中率在今天还没有请求时不写；
+@@ -275,6 +340,13 @@ function MainDirectory({
      trailingLabel?: string;
      alert?: string;
    }[] = [
@@ -3353,6 +3977,87 @@ index 7785a55..252de07 100644
      { page: "mcp", label: "MCP", icon: Server },
      { page: "skills", label: t("nav.skills"), icon: SkillsIcon },
      { page: "plugins", label: t("nav.plugins"), icon: Puzzle },
+@@ -320,6 +392,7 @@ function MainDirectory({
+               collapsed={collapsed}
+               selected={onAppPage && activeApp === app}
+               status={appStatus(app)}
++              disabled={remoteActive && isDesktopOnlyApp(app)}
+               onSelect={() => onSelectApp(app)}
+             />
+           ))}
+@@ -419,16 +492,23 @@ function AppNavItem({
+   collapsed,
+   selected,
+   status,
++  disabled = false,
+   onSelect,
+ }: {
+   app: AppId;
+   collapsed: boolean;
+   selected: boolean;
+   status: AppNavStatus;
++  disabled?: boolean;
+   onSelect: () => void;
+ }) {
+   const { t } = useTranslation();
+   const name = APP_DISPLAY_NAME[app];
++  const disabledHint = disabled
++    ? ` · ${t("remote.desktopAppUnavailable", {
++        defaultValue: "桌面应用，远端无图形环境无法运行",
++      })}`
++    : "";
+   const tag = modeTag(status, t);
+   const modeName =
+     status.mode === "route"
+@@ -436,11 +516,13 @@ function AppNavItem({
+       : status.mode === "stack"
+         ? t("nav.mode.stack")
+         : null;
+-  const tip = status.alert
+-    ? `${name} · ${t("nav.needsAttention")}`
+-    : modeName
+-      ? `${name} · ${modeName}`
+-      : name;
++  const tip = disabled
++    ? `${name}${disabledHint}`
++    : status.alert
++      ? `${name} · ${t("nav.needsAttention")}`
++      : modeName
++        ? `${name} · ${modeName}`
++        : name;
+   const badgeBg = selected ? "bg-selected" : "bg-sidebar";
+ 
+   if (collapsed) {
+@@ -456,11 +538,14 @@ function AppNavItem({
+         <button
+           type="button"
+           onClick={onSelect}
++          disabled={disabled}
++          aria-disabled={disabled || undefined}
+           aria-label={tip}
+           aria-current={selected ? "page" : undefined}
+           className={cn(
+             "mx-auto flex h-8 w-rail-item shrink-0 items-center justify-center rounded-control transition-colors hover:bg-subtle",
+             selected && "bg-selected hover:bg-selected",
++            disabled && "cursor-not-allowed opacity-40 hover:bg-transparent",
+           )}
+         >
+           <span className="relative flex">
+@@ -487,10 +572,14 @@ function AppNavItem({
+     <button
+       type="button"
+       onClick={onSelect}
++      disabled={disabled}
++      aria-disabled={disabled || undefined}
++      title={disabled ? tip : undefined}
+       aria-current={selected ? "page" : undefined}
+       className={cn(
+         "mx-2 flex h-nav-row w-[184px] shrink-0 items-center gap-2 rounded-control px-2 text-start transition-colors hover:bg-subtle",
+         selected && "bg-selected font-medium hover:bg-selected",
++        disabled && "cursor-not-allowed opacity-40 hover:bg-transparent",
+       )}
+     >
+       <AppGlyph app={app} size={16} badgeClassName={badgeBg} />
 diff --git a/src/components/skills/SkillImportDialog.tsx b/src/components/skills/SkillImportDialog.tsx
 index 3250eab..04255a6 100644
 --- a/src/components/skills/SkillImportDialog.tsx

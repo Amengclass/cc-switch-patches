@@ -719,7 +719,7 @@ index a8dbb5a..bc93b72 100644
      for bad in ["invalid", "agy,invalid"] {
          assert!(
 diff --git a/src-tauri/src/dsh_config.rs b/src-tauri/src/dsh_config.rs
-index d8682aa..cdb17ee 100644
+index d8682aa..9837cfc 100644
 --- a/src-tauri/src/dsh_config.rs
 +++ b/src-tauri/src/dsh_config.rs
 @@ -680,15 +680,23 @@ pub(crate) fn get_providers() -> Result<IndexMap<String, Value>, AppError> {
@@ -783,7 +783,32 @@ index d8682aa..cdb17ee 100644
      text: &str,
      id: &str,
      config: Option<Value>,
-@@ -880,6 +905,16 @@ fn restore_headless_credentials(
+@@ -869,6 +894,24 @@ fn update_provider(
+     replace_entry(text, "llm-pi-ai", Some(entry))
+ }
+ 
++/// 把 profile 补丁里的 `agent-default-model` 指向指定供应商与模型。
++///
++/// DSH 的默认模型选择由它自己的模型选择器写进 profile 补丁；远端没有那个界面，
++/// 所以由 CC Switch 的切换动作写入同样的补丁项，保证远端 CLI / 新会话立即生效。
++/// 复用 `replace_entry`，保留用户注释、其它插件项与 `!!js` 表达式。
++pub(crate) fn set_default_model(
++    text: &str,
++    provider: &str,
++    model: &str,
++) -> Result<String, AppError> {
++    let entry = serde_yaml::to_value(json!({
++        "id": "agent-default-model",
++        "config": { "provider": provider, "model": model },
++    }))
++    .map_err(|error| AppError::Config(error.to_string()))?;
++    replace_entry(text, "agent-default-model", Some(entry))
++}
++
+ /// The shipped `headless` profile disables the managed credential store and resolves keys only
+ /// from the launch environment and `.env` files, so a node whose key lives only in
+ /// `.credentials.yaml` fails with `MISSING_CREDENTIAL` there. Restore the store with the row
+@@ -880,6 +923,16 @@ fn restore_headless_credentials(
      text: &str,
      native: &Value,
      credentials_text: &str,
@@ -800,7 +825,7 @@ index d8682aa..cdb17ee 100644
  ) -> Result<String, AppError> {
      let stored = native
          .get("apiKeyEnv")
-@@ -888,7 +923,7 @@ fn restore_headless_credentials(
+@@ -888,7 +941,7 @@ fn restore_headless_credentials(
              credential_document_from(credentials_text)
                  .is_ok_and(|credentials| credentials["refs"][reference].is_string())
          });
@@ -809,7 +834,7 @@ index d8682aa..cdb17ee 100644
          || !stored
          || entries(text)?
              .iter()
-@@ -1302,7 +1337,7 @@ fn normalize_reasoning_efforts(value: &Value) -> Option<Value> {
+@@ -1302,7 +1355,7 @@ fn normalize_reasoning_efforts(value: &Value) -> Option<Value> {
  
  /// The native `llm-pi-ai` provider node for an editor config, and the credentials text with a new
  /// key stored under CC Switch's reference (unchanged when the key is unchanged).
@@ -818,7 +843,7 @@ index d8682aa..cdb17ee 100644
      id: &str,
      config: &Value,
      credentials_text: &str,
-@@ -1597,6 +1632,19 @@ fn insert_mcp_entry(text: &str, entry: &Yaml) -> Result<String, AppError> {
+@@ -1597,6 +1650,19 @@ fn insert_mcp_entry(text: &str, entry: &Yaml) -> Result<String, AppError> {
      replace_patch(text, &parsed, None, Some(patch))
  }
  

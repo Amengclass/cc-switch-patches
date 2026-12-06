@@ -493,6 +493,437 @@ pub async fn bootstrap_remote_key(
     Ok(host)
 }
 
+/// 远端目录选择器：一条记录一个子目录。
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteDirEntry {
+    pub name: String,
+    pub path: String,
+}
+
+/// 远端目录列表（当前路径 + 上级 + 子目录）。
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteDirListing {
+    pub path: String,
+    pub parent: Option<String>,
+    pub entries: Vec<RemoteDirEntry>,
+}
+
+/// 列远端（宿主机 / 容器）某个目录下的子目录，供「打开终端」的工作目录选择器使用。
+#[tauri::command]
+pub async fn list_remote_directories(
+    state: State<'_, AppState>,
+    host_id: String,
+    container: Option<String>,
+    path: Option<String>,
+) -> Result<RemoteDirListing, String> {
+    let host = load_host(&state, &host_id)?;
+    if let Some(container_name) = container.as_deref() {
+        validate_remote_terminal_value(container_name, "容器名")?;
+    }
+    let password = resolve_password(&host)?;
+    let session = connection::connect(&host, Some(&password)).await?;
+
+    let target_path = path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if let Some(dir) = target_path {
+        validate_remote_terminal_value(dir, "远端工作目录")?;
+    }
+    let cd = match target_path {
+        Some(dir) => remote_cd_prefix(dir),
+        None => "cd \"$HOME\"".to_string(),
+    };
+    // `find` 而不是依赖 SFTP：容器目标的根文件系统不在宿主机路径上。
+    let script = format!(
+        "{cd} 2>/dev/null || {{ printf '__CC_DIR_ERR__\\n'; exit 0; }}; pwd; \
+         find . -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's|^\\./||' | sort"
+    );
+    let out = exec_in_target(&session, container.as_deref(), &script).await?;
+    let mut lines = out.lines();
+    let first = lines.next().unwrap_or("").trim().to_string();
+    if first.is_empty() || first.contains("__CC_DIR_ERR__") {
+        return Err(format!(
+            "远端目录不存在或无法进入: {}",
+            target_path.unwrap_or("登录目录")
+        ));
+    }
+    let path = first;
+    let parent = if path == "/" {
+        None
+    } else {
+        Some(match path.rfind('/') {
+            Some(0) => "/".to_string(),
+            Some(index) => path[..index].to_string(),
+            None => "/".to_string(),
+        })
+    };
+    let entries = lines
+        .filter(|name| !name.trim().is_empty())
+        .map(|name| RemoteDirEntry {
+            name: name.to_string(),
+            path: if path == "/" {
+                format!("/{name}")
+            } else {
+                format!("{path}/{name}")
+            },
+        })
+        .collect();
+    Ok(RemoteDirListing {
+        path,
+        parent,
+        entries,
+    })
+}
+
+/// 远端「以此供应商打开终端」支持的应用（与本地打开终端白名单一致）。
+fn remote_terminal_cli(app: &str) -> Option<&'static str> {
+    match app {
+        "claude" => Some("claude"),
+        "codex" => Some("codex"),
+        "agy" => Some("agy"),
+        "grokbuild" => Some("grok"),
+        "copilot" => Some("copilot"),
+        _ => None,
+    }
+}
+
+/// 跳过权限确认的参数（与本地 `ProviderLaunch::skip_permissions` 一致）。
+fn remote_terminal_skip_flag(cli: &str) -> &'static str {
+    match cli {
+        "codex" => "--dangerously-bypass-approvals-and-sandbox",
+        "grok" => "--always-approve",
+        "copilot" => "--allow-all",
+        _ => "--dangerously-skip-permissions",
+    }
+}
+
+/// 与本地 `split_launch_args` 相同：引号括起来的部分算同一个参数，不做反斜杠转义。
+fn split_remote_terminal_args(input: &str) -> Result<Vec<String>, String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut in_word = false;
+    let mut quote: Option<char> = None;
+    for c in input.chars() {
+        if c.is_control() && !(quote.is_none() && c.is_whitespace()) {
+            return Err("附加参数里不能有换行等控制字符".to_string());
+        }
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => current.push(c),
+            None if c == '"' || c == '\'' => {
+                quote = Some(c);
+                in_word = true;
+            }
+            None if c.is_whitespace() => {
+                if in_word {
+                    args.push(std::mem::take(&mut current));
+                    in_word = false;
+                }
+            }
+            None => {
+                current.push(c);
+                in_word = true;
+            }
+        }
+    }
+    if quote.is_some() {
+        return Err("附加参数里的引号没有配对".to_string());
+    }
+    if in_word {
+        args.push(current);
+    }
+    Ok(args)
+}
+
+/// 终端命令会原样拼进批处理 / shell 脚本，先挡掉控制字符；
+/// Windows 上 `"` 会破坏引用、`%` 会被 cmd 提前展开。
+fn validate_remote_terminal_value(value: &str, what: &str) -> Result<(), String> {
+    if value.chars().any(char::is_control) {
+        return Err(format!("{what}包含非法控制字符"));
+    }
+    if cfg!(target_os = "windows") && (value.contains('"') || value.contains('%')) {
+        return Err(format!(
+            "{what}包含 Windows 批处理不支持的字符（\" 或 %）"
+        ));
+    }
+    Ok(())
+}
+
+/// 远端 `cd` 前缀：`~` / `~/x` 交给 shell 做波浪号展开（不能放进引号）。
+/// 结果会被 Windows 批处理用双引号整体包给 ssh，所以这里不能出现 `"`。
+fn remote_cd_prefix(dir: &str) -> String {
+    if dir == "~" {
+        return "cd ~".to_string();
+    }
+    if let Some(rest) = dir.strip_prefix("~/") {
+        return format!("cd ~/{}", connection::shell_quote(rest));
+    }
+    format!("cd {}", connection::shell_quote(dir))
+}
+
+/// 确保本机应用托管密钥存在（与「密码 → 密钥」共用 `~/.cc-switch/ssh`，不碰用户 `~/.ssh`）。
+fn ensure_app_ssh_key() -> Result<(std::path::PathBuf, String), String> {
+    let key_dir = crate::config::get_app_config_dir().join("ssh");
+    std::fs::create_dir_all(&key_dir)
+        .map_err(|e| format!("创建密钥目录失败 {}: {e}", key_dir.display()))?;
+    let key_path = key_dir.join("id_ed25519");
+    if !key_path.exists() {
+        let output = std::process::Command::new("ssh-keygen")
+            .args(["-t", "ed25519", "-N", "", "-C", "cc-switch", "-q", "-f"])
+            .arg(&key_path)
+            .output()
+            .map_err(|e| {
+                format!("调用 ssh-keygen 失败（请确认已安装 OpenSSH 客户端）: {e}")
+            })?;
+        if !output.status.success() {
+            return Err(format!(
+                "生成密钥失败: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+    }
+    let pub_path = key_dir.join("id_ed25519.pub");
+    let pub_key = std::fs::read_to_string(&pub_path)
+        .map_err(|e| format!("读取公钥失败 {}: {e}", pub_path.display()))?
+        .trim()
+        .to_string();
+    if pub_key.is_empty() {
+        return Err("公钥为空，无法配置".to_string());
+    }
+    Ok((key_path, pub_key))
+}
+
+/// 把托管公钥写入远端 `authorized_keys`（幂等，700/600）。
+async fn ensure_app_pubkey_on_host(
+    session: &connection::RemoteSession,
+    home: &str,
+    pub_key: &str,
+) -> Result<(), String> {
+    let ssh_dir = format!("{home}/.ssh");
+    let authorized_keys = format!("{ssh_dir}/authorized_keys");
+    let script = format!(
+        "mkdir -p {dir} && chmod 700 {dir} && touch {ak} && chmod 600 {ak} && \
+         (grep -qxF {pubq} {ak} || printf '%s\\n' {pubq} >> {ak}) && echo CC_KEY_OK",
+        dir = connection::shell_quote(&ssh_dir),
+        ak = connection::shell_quote(&authorized_keys),
+        pubq = connection::shell_quote(pub_key),
+    );
+    let out = exec_in_target(session, None, &script).await?;
+    if !out.contains("CC_KEY_OK") {
+        return Err(format!("写入远端 authorized_keys 失败: {}", out.trim()));
+    }
+    Ok(())
+}
+
+/// 用本机系统 `ssh` 验证托管密钥可以免密登录——终端实际用的就是它。
+fn verify_app_key_login(host: &RemoteHost, key_path: &std::path::Path) -> Result<(), String> {
+    let target = format!("{}@{}", host.username, host.host);
+    let mut command = std::process::Command::new("ssh");
+    command
+        .arg("-i")
+        .arg(key_path)
+        .args(["-p", &host.port.to_string()])
+        .args([
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=8",
+        ])
+        .arg(&target)
+        .arg("true");
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let output = command
+        .output()
+        .map_err(|e| format!("调用本机 ssh 失败（请确认已安装 OpenSSH 客户端）: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "免密登录验证失败（终端会用本机 ssh 连接远端）: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(())
+}
+
+/// 远端「以此供应商打开终端」：用本机设置里的终端类型启动 ssh，
+/// 自动为远端装上应用托管公钥（幂等），之后点开即进、无需输入密码。
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn open_remote_provider_terminal(
+    state: State<'_, AppState>,
+    host_id: String,
+    app: String,
+    container: Option<String>,
+    #[allow(non_snake_case)] providerId: String,
+    cwd: Option<String>,
+    #[allow(non_snake_case)] skipPermissions: Option<bool>,
+    #[allow(non_snake_case)] extraArgs: Option<String>,
+) -> Result<(), String> {
+    let host = load_host(&state, &host_id)?;
+    let cli = remote_terminal_cli(&app)
+        .ok_or_else(|| format!("应用「{app}」不支持在远端打开终端"))?;
+    let extra_args = split_remote_terminal_args(extraArgs.as_deref().unwrap_or_default())?;
+    // 空 = 登录目录（`sh -lc` 默认就在 home，不用 cd；`cd '~'` 里的 ~
+    // 在单引号内不会展开，会报目录不存在）。
+    let cwd = cwd
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| value.trim().to_string());
+    if let Some(dir) = cwd.as_deref() {
+        validate_remote_terminal_value(dir, "远端工作目录")?;
+    }
+    validate_remote_terminal_value(&host.username, "用户名")?;
+    validate_remote_terminal_value(&host.host, "主机地址")?;
+    if let Some(container_name) = container.as_deref() {
+        validate_remote_terminal_value(container_name, "容器名")?;
+    }
+
+    // 连一次：既用于安装公钥，也读远端当前供应商——终端读的是 live 配置，
+    // 未切换就打开会拿错对象验证。
+    let password = resolve_password(&host)?;
+    let session = connection::connect(&host, Some(&password)).await?;
+    let home = host.default_home();
+    let target = crate::remote::docker::RemoteTarget::new(
+        &session.sftp,
+        &session.channel,
+        container.as_deref(),
+    )?;
+    let ssot = crate::remote::providers::read_remote_providers_ssot(&target, &home, &app).await?;
+    let current = resolve_remote_current_provider_id(
+        &state,
+        &host_id,
+        &target,
+        &home,
+        &app,
+        container.as_deref(),
+        &session,
+        &ssot,
+    )
+    .await?;
+    if let Some(current_id) = current.as_deref() {
+        if current_id != providerId {
+            let name_of = |id: &str| {
+                ssot.providers
+                    .iter()
+                    .find(|provider| provider.id == id)
+                    .map(|provider| provider.name.clone())
+                    .unwrap_or_else(|| id.to_string())
+            };
+            return Err(format!(
+                "远端当前供应商是「{}」，尚未切到「{}」。请先切换后再打开终端。",
+                name_of(current_id),
+                name_of(&providerId)
+            ));
+        }
+    }
+
+    let (key_path, pub_key) = ensure_app_ssh_key()?;
+    ensure_app_pubkey_on_host(&session, &home, &pub_key).await?;
+    verify_app_key_login(&host, &key_path)?;
+
+    let key_text = key_path.to_string_lossy().to_string();
+    let address = format!("{}@{}", host.username, host.host);
+    // 横幅用 ASCII：远端 shell 输出经 Windows 控制台按本地代码页解码，
+    // 中文在默认代码页下会乱码；地址+容器名足以辨认是哪台机器。
+    let banner = match container.as_deref() {
+        Some(container_name) => format!(
+            "[CC Switch] Remote host: {address} (container: {container_name})"
+        ),
+        None => format!("[CC Switch] Remote host: {address}"),
+    };
+    let exit_note =
+        "[CC Switch] CLI exited. You are now in the remote shell. Type exit to disconnect.";
+    // 窗口标题只放 ASCII 地址，避免 cmd 代码页乱码；容器名非 ASCII 时不进标题。
+    let title_text = match container.as_deref() {
+        Some(container_name) if container_name.is_ascii() => {
+            format!("CC Switch Remote - {address} [{container_name}]")
+        }
+        _ => format!("CC Switch Remote - {address}"),
+    };
+    // 标题会被两端改写：Claude Code 启动后设成自己的名字，远端 shell 的 PS1
+    // 里带 `\e]0;user@host: \w\a`（cd 一次标题就跟着路径变）。这里把两端都钉住：
+    // 关掉 CLI 改标题的行为，交互 shell 在 PS1 末尾补一条固定标题转义（后写者生效）。
+    let ps1_title = format!("PS1=$PS1'\\[\\e]0;{title_text}\\a\\]'");
+
+    let mut run = String::new();
+    if let Some(dir) = cwd.as_deref() {
+        run.push_str(&remote_cd_prefix(dir));
+        run.push_str(" || echo '[CC Switch] Failed to enter the requested directory'; ");
+    }
+    run.push_str(&format!(
+        "printf '%s\\n\\n' {}; ",
+        connection::shell_quote(&banner)
+    ));
+    run.push_str("export CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1; ");
+    run.push_str(cli);
+    if skipPermissions.unwrap_or(false) {
+        run.push(' ');
+        run.push_str(remote_terminal_skip_flag(cli));
+    }
+    for arg in &extra_args {
+        run.push(' ');
+        run.push_str(&connection::shell_quote(arg));
+    }
+    // CLI 退出后不直接断连：落到远端交互 shell，方便继续看别的目录。
+    // 这里不能加双引号：整段命令最终由 Windows 批处理用 `"..."` 交给 ssh，
+    // 内部再出现 `"` 会提前闭合。
+    // bash 走 rcfile：先加载用户配置，再把固定标题补到 PS1 末尾；其他 shell 保持原样。
+    run.push_str(&format!(
+        "; printf '\\n%s\\n\\n' {}; printf '%s\\n' '. ~/.bashrc' {} > /tmp/.cc_switch_title.rc 2>/dev/null && exec bash --rcfile /tmp/.cc_switch_title.rc -i; exec ${{SHELL:-/bin/sh}} -i",
+        connection::shell_quote(exit_note),
+        connection::shell_quote(&ps1_title)
+    ));
+    let remote_cmd = match container.as_deref() {
+        Some(container_name) => format!(
+            "docker exec -it {} sh -lc {}",
+            connection::shell_quote(container_name),
+            connection::shell_quote(&run)
+        ),
+        None => format!("sh -lc {}", connection::shell_quote(&run)),
+    };
+
+    #[cfg(target_os = "windows")]
+    let command_line = {
+        if remote_cmd.contains('"') {
+            return Err("远端终端命令包含 Windows 批处理不支持的字符（\"）".to_string());
+        }
+        let key_quoted = format!("\"{}\"", key_text.replace('%', "%%"));
+        // 批处理会展开 %VAR%；单个 %（printf 的格式串）写成 %% 后，
+        // 到 ssh 手里仍是原来的 %。
+        let remote_quoted = remote_cmd.replace('%', "%%");
+        let ssh_line = format!(
+            "ssh -i {} -p {} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -t {} \"{}\"",
+            key_quoted, host.port, address, remote_quoted
+        );
+        if title_text.is_ascii() && !title_text.contains(['&', '|', '<', '>']) {
+            format!("title {title_text} & {ssh_line}")
+        } else {
+            ssh_line
+        }
+    };
+    #[cfg(not(target_os = "windows"))]
+    let command_line = format!(
+        "ssh -i {} -p {} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -t {} {}",
+        connection::shell_quote(&key_text),
+        host.port,
+        address,
+        connection::shell_quote(&remote_cmd)
+    );
+
+    crate::commands::launch_terminal_running(&command_line, "remote")
+        .map_err(|e| format!("启动终端失败: {e}"))?;
+    Ok(())
+}
+
 /// 保存（新增或更新）远程主机；可选携带密码并写入系统钥匙串。
 #[tauri::command]
 pub async fn save_remote_host(
@@ -1107,6 +1538,7 @@ pub async fn remove_remote_provider_from_live(
         &session,
         ssot,
         live_ids,
+        true,
     )
     .await
 }
@@ -1123,6 +1555,8 @@ pub struct RemoteProvidersView {
     /// 该目标（宿主机/容器）per-app 接管开关是否开启（对齐本机 isProxyTakeover 语义，
     /// 供前端供应商卡片绿色高亮）
     pub route_proxy_enabled: bool,
+    /// 非 additive：远端 live 与候选池的关系（只读状态条用）；additive 为 None
+    pub live_status: Option<crate::remote::providers::RemoteLiveStatus>,
 }
 
 /// 远端供应商面板数据源（per-target 独立）。
@@ -1145,7 +1579,7 @@ pub async fn get_remote_providers(
     )?;
 
     // 首次（SSOT 空）从远端 live 导入（对齐本机启动导入语义）；
-    // 非 additive 的 default 刷新由设置开关控制（默认开：随时可见当前机器配置）
+    // 已有一张卡之后不再自动建镜像卡，是否探测 live 漂移由设置开关控制。
     let (_, live_ids) = crate::remote::providers::sync_remote_live_into_ssot(
         &target,
         &home,
@@ -1164,6 +1598,7 @@ pub async fn get_remote_providers(
         &session,
         ssot,
         live_ids,
+        autoImportDefault.unwrap_or(true),
     )
     .await
 }
@@ -1185,6 +1620,7 @@ async fn build_remote_providers_view(
     session: &connection::RemoteSession,
     ssot: crate::remote::providers::RemoteProvidersSsot,
     live_ids: Vec<String>,
+    probe_live: bool,
 ) -> Result<RemoteProvidersView, String> {
     let current_provider_id = resolve_remote_current_provider_id(
         state, host_id, target, home, app, container, session, &ssot,
@@ -1207,11 +1643,25 @@ async fn build_remote_providers_view(
         }
     }
     let route_proxy_enabled = route_proxy_for_target(&load_host(state, host_id)?, container, app);
+    // 非 additive：顺带告诉前端「这台机器现在实际在跑什么」，让面板用只读状态条
+    // 展示，而不是往候选池里塞一张随刷新重建的镜像卡。
+    let live_status = if !probe_live || crate::remote::providers::is_additive_app(app) {
+        None
+    } else {
+        match crate::remote::providers::probe_remote_live_status(target, home, app, &ssot).await {
+            Ok(status) => Some(status),
+            Err(e) => {
+                log::warn!("[remote] 读取 live 状态失败 app={app}: {e}");
+                None
+            }
+        }
+    };
     Ok(RemoteProvidersView {
         providers: ssot.providers,
         current_provider_id,
         live_ids,
         route_proxy_enabled,
+        live_status,
     })
 }
 
@@ -1348,6 +1798,7 @@ pub async fn add_remote_provider(
         &session,
         ssot,
         live_ids,
+        true,
     )
     .await
 }
@@ -1695,6 +2146,7 @@ pub async fn update_remote_provider(
         &session,
         ssot,
         live_ids,
+        true,
     )
     .await
 }
@@ -1783,6 +2235,7 @@ pub async fn delete_remote_provider(
         &session,
         ssot,
         live_ids,
+        true,
     )
     .await
 }

@@ -2,8 +2,8 @@
   "upstream": "https://github.com/farion1231/cc-switch.git",
   "base_tag": "v4.0.48",
   "base_commit": "597a3e25df5b4e8f3d0e6663fc3d81b0671b69ab",
-  "overlay_count": 67,
-  "patch_count": 14,
+  "overlay_count": 69,
+  "patch_count": 13,
   "anchor_count": 7,
   "structured": {
     "i18n_locales": [
@@ -21,5 +21,5 @@
   "deleted_files": [
     "session-manager.md"
   ],
-  "last_verified": "2026-12-05"
+  "last_verified": "2026-12-06"
 }

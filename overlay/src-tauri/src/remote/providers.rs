@@ -7,8 +7,9 @@
 //! 与本机语义对齐：
 //! - additive（opencode/openclaw/hermes）：live 即完整集合，每次读 SSOT 时
 //!   幂等同步 live → SSOT（对齐本机启动自动导入 lib.rs）；
-//! - 非 additive（claude/codex/gemini/grokbuild）：仅当 SSOT 为空才从 live
-//!   导入一条 `default`（对齐 `should_import_default_config_on_startup`）。
+//! - 非 additive（claude/codex/gemini/grokbuild）：开关开时每次确保有一条
+//!   `default`（内容 = live 当前配置）；如果 live 配置和候选池里某张卡内容相同，
+//!   则不再保留单独的 `default`（去重），只有池子为空时才首导。
 //!
 //! 通过 `FileOps` 支持宿主机（SFTP）与容器（docker exec）。
 
@@ -125,6 +126,21 @@ pub async fn update_remote_provider_meta<F: FileOps>(
 }
 
 /// upsert：按 id 更新或追加，返回是否新增。
+/// 卡片配置是否是 live 配置的「子集」：卡片里写到的每个字段，live 里都要存在且相等。
+/// live 文件常混着 permissions / theme / statusLine 等与供应商无关的字段，
+/// 整份比较永远不相等；这个方向能识别「同一份供应商配置」。
+fn config_is_subset_of_live(provider: &Value, live: &Value) -> bool {
+    match (provider, live) {
+        (Value::Object(provider), Value::Object(live)) => {
+            !provider.is_empty()
+                && provider
+                    .iter()
+                    .all(|(key, value)| live.get(key).is_some_and(|v| config_is_subset_of_live(value, v)))
+        }
+        _ => provider == live,
+    }
+}
+
 pub fn upsert_provider(providers: &mut Vec<Provider>, provider: Provider) -> bool {
     match providers.iter_mut().find(|p| p.id == provider.id) {
         Some(existing) => {
@@ -196,18 +212,139 @@ pub async fn sync_remote_live_into_ssot<F: FileOps>(
             });
             write_remote_providers_ssot(fs, root, app, &ssot).await?;
         }
-        if !auto_import_default && !ssot.providers.is_empty() {
+        // 内容去重：live 当前配置和候选池里某张卡是同一份配置时，不再保留单独的
+        // `default`（面板上就是同一份配置的两张卡）。历史遗留的 default 一并删掉，
+        // current 指回那张内容相同的卡。
+        // 注意 live 文件里混着 permissions / theme / statusLine 等与供应商无关的
+        // 字段，不能整份比较：改成「卡片里写到的字段，live 都有且相等」。
+        let matches_live = |p: &crate::provider::Provider| {
+            p.id != "default" && config_is_subset_of_live(&p.settings_config, &default.settings_config)
+        };
+        let existing_id = ssot
+            .current_provider_id
+            .clone()
+            .filter(|id| ssot.providers.iter().any(|p| &p.id == id && matches_live(p)))
+            .or_else(|| ssot.providers.iter().find(|p| matches_live(p)).map(|p| p.id.clone()));
+        if let Some(existing_id) = existing_id {
+            let before = ssot.providers.len();
+            ssot.providers.retain(|p| p.id != "default");
+            let removed = ssot.providers.len() != before;
+            let retarget = ssot.current_provider_id.as_deref() == Some("default");
+            if retarget {
+                ssot.current_provider_id = Some(existing_id);
+            }
+            if removed || retarget {
+                write_remote_providers_ssot(fs, root, app, &ssot).await?;
+            }
+            return Ok((usize::from(removed), Vec::new()));
+        }
+        if !ssot.providers.is_empty() {
+            // 已有卡片：不再自动建 `default` 镜像卡。远端实际在跑什么由
+            // `probe_remote_live_status` 以只读状态条的形式展示（可显式导入为卡片）。
+            let _ = auto_import_default;
             return Ok((0, Vec::new()));
         }
-        // 空库首导时把 default 设为 current；已有候选池时保留用户切换的记录
-        if ssot.providers.is_empty() {
-            ssot.current_provider_id = Some("default".to_string());
-        }
+        // 空库首导（对齐本机 `should_import_default_config_on_startup` 的语义）
+        ssot.current_provider_id = Some("default".to_string());
         let changed = upsert_provider(&mut ssot.providers, default);
         if changed {
             write_remote_providers_ssot(fs, root, app, &ssot).await?;
         }
         Ok((usize::from(changed), Vec::new()))
+    }
+}
+
+/// 远端 live 的只读状态：面板用它显示「这台机器实际在跑什么」，
+/// 不再把 live 当成一张可切换的卡片塞进列表。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteLiveStatus {
+    /// `managed` = live 与某张卡一致；`unmanaged` = 与所有卡都不同；
+    /// `route` = 当前由 CC Switch 路由托管；`empty` = live 没有可识别配置。
+    pub state: String,
+    /// managed 时命中的卡片 id。
+    pub provider_id: Option<String>,
+    pub base_url: Option<String>,
+    pub model: Option<String>,
+    /// 仅 unmanaged：live 原始配置，供前端「导入为新卡片」直接复用。
+    pub live_config: Option<Value>,
+}
+
+impl RemoteLiveStatus {
+    fn empty() -> Self {
+        Self {
+            state: "empty".into(),
+            provider_id: None,
+            base_url: None,
+            model: None,
+            live_config: None,
+        }
+    }
+}
+
+/// live 里的 base_url / model 摘要（仅用于状态条展示，取不到就是 None）。
+fn live_summary(app: &str, config: &Value) -> (Option<String>, Option<String>) {
+    let text = |value: Option<&Value>| value.and_then(Value::as_str).map(str::to_string);
+    match app {
+        "claude" => (
+            text(config.pointer("/env/ANTHROPIC_BASE_URL")),
+            text(config.pointer("/env/ANTHROPIC_MODEL")),
+        ),
+        "gemini" => (
+            text(config.pointer("/env/GOOGLE_GEMINI_BASE_URL")),
+            text(config.pointer("/env/GEMINI_MODEL")),
+        ),
+        _ => (None, None),
+    }
+}
+
+/// 读远端 live 并判断它与候选池的关系（只读，不改 SSOT）。
+pub async fn probe_remote_live_status<F: FileOps>(
+    fs: &F,
+    root: &str,
+    app: &str,
+    ssot: &RemoteProvidersSsot,
+) -> Result<RemoteLiveStatus, String> {
+    let Some(live) = parse_remote_live_default(fs, root, app).await? else {
+        return Ok(RemoteLiveStatus::empty());
+    };
+    if crate::proxy::remote_route::is_route_placeholder_settings(&live.settings_config) {
+        return Ok(RemoteLiveStatus {
+            state: "route".into(),
+            ..RemoteLiveStatus::empty()
+        });
+    }
+    let (base_url, model) = live_summary(app, &live.settings_config);
+    // 命中优先级：current 指向的卡 → 非 default 的卡 → 任意卡（含存量 default）。
+    let matched = ssot
+        .current_provider_id
+        .as_ref()
+        .and_then(|id| ssot.providers.iter().find(|p| &p.id == id))
+        .filter(|p| config_is_subset_of_live(&p.settings_config, &live.settings_config))
+        .or_else(|| {
+            ssot.providers
+                .iter()
+                .find(|p| p.id != "default" && config_is_subset_of_live(&p.settings_config, &live.settings_config))
+        })
+        .or_else(|| {
+            ssot.providers
+                .iter()
+                .find(|p| config_is_subset_of_live(&p.settings_config, &live.settings_config))
+        });
+    match matched {
+        Some(provider) => Ok(RemoteLiveStatus {
+            state: "managed".into(),
+            provider_id: Some(provider.id.clone()),
+            base_url,
+            model,
+            live_config: None,
+        }),
+        None => Ok(RemoteLiveStatus {
+            state: "unmanaged".into(),
+            provider_id: None,
+            base_url,
+            model,
+            live_config: Some(live.settings_config),
+        }),
     }
 }
 
@@ -1736,7 +1873,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sync_non_additive_ensures_default_with_existing_candidates() {
+    async fn sync_non_additive_does_not_add_default_when_pool_exists() {
         let root = temp_root("noadditive-candidates");
         let fs = LocalFileOps;
         // 已有候选池（自定义供应商），但无 default
@@ -1758,20 +1895,22 @@ mod tests {
         let (changed, _) = sync_remote_live_into_ssot(&fs, &root, "claude", true)
             .await
             .expect("sync");
-        assert_eq!(changed, 1); // default 被 upsert（用户要求：随时可见当前机器配置）
+        // 已有候选池：不再自动建镜像卡（live 状态交给 probe_remote_live_status）
+        assert_eq!(changed, 0);
         let read = read_remote_providers_ssot(&fs, &root, "claude")
             .await
             .expect("read");
-        assert!(read.providers.iter().any(|p| p.id == "default"));
+        assert!(!read.providers.iter().any(|p| p.id == "default"));
         assert!(read.providers.iter().any(|p| p.id == "my-vendor")); // 候选池保留
-                                                                     // 已有候选池时不动 current 标记（空库首导才设 default 为 current）
         assert_eq!(read.current_provider_id.as_deref(), None);
 
-        // 幂等：内容一致不再写
-        let (changed2, _) = sync_remote_live_into_ssot(&fs, &root, "claude", true)
+        // 只读状态：live 与 my-vendor 不是同一份配置 → unmanaged
+        let status = probe_remote_live_status(&fs, &root, "claude", &read)
             .await
-            .expect("sync2");
-        assert_eq!(changed2, 0);
+            .expect("probe");
+        assert_eq!(status.state, "unmanaged");
+        assert!(status.provider_id.is_none());
+        assert!(status.live_config.is_some());
     }
 
     #[tokio::test]

@@ -16,3 +16,11 @@ import { createContext, type ReactNode } from "react";
  * 侧栏与主区左右并排，放这里零主区占用，且天然每页常驻。
  */
 export const RemoteTargetContext = createContext<ReactNode>(null);
+
+/**
+ * 当前是否选中了远端目标（主机或容器）。
+ *
+ * 与 `RemoteTargetContext`（注入选择器节点）分开：侧栏要据此把桌面型应用置灰，
+ * 它需要的是布尔值而不是节点，且官方 Sidebar 的 props 签名不宜再扩。
+ */
+export const RemoteActiveContext = createContext(false);

@@ -73,6 +73,15 @@ Write-Host "   覆盖 $($modified.Count) 个文件"
 Write-Host "== 3) 按主题生成补丁 ==" -ForegroundColor Cyan
 if (!(Test-Path $OutDir)) { New-Item -ItemType Directory -Force -Path $OutDir | Out-Null }
 $assigned = @{}
+# 手工维护的独立补丁（0141/0142/0250）**完整拥有**这些文件的 diff；
+# 主题补丁不能再收一遍——否则同一改动打两次，回环应用时冲突。
+# 注意：只列「整个文件 diff 都在独立补丁里」的文件。像 dsh_config.rs 这种
+# 独立补丁只占一个 hunk、其余改动仍归主题补丁的，不能列进来。
+$extraOwned = @(
+  'src-tauri/src/session_manager/providers/agy.rs',
+  'src-tauri/src/session_manager/providers/zcode.rs',
+  'src/components/shell/AppGlyph.tsx'
+)
 foreach ($topic in $topics.Keys) {
   $paths = @()
   foreach ($p in $topics[$topic]) {
@@ -82,8 +91,15 @@ foreach ($topic in $topics.Keys) {
       $paths += ($modified | Where-Object { $_ -eq $p })
     }
   }
-  # 排除：结构化文件 + 已被前面主题认领的文件（保证主题互斥，否则同一文件进两个补丁 → 二次应用冲突）
-  $paths = $paths | Where-Object { $structured -notcontains $_ -and -not $assigned.ContainsKey($_) } | Sort-Object -Unique
+  # 排除：结构化文件 + 独立补丁已认领的文件 + 已被前面主题认领的文件
+  # （保证互斥，否则同一文件进两个补丁 → 二次应用冲突）
+  $paths = $paths | Where-Object {
+    $structured -notcontains $_ -and $extraOwned -notcontains $_ -and -not $assigned.ContainsKey($_)
+  } | Sort-Object -Unique
+  # 独立补丁的文件也算已分配，避免最后报「漏网」
+  foreach ($p in $extraOwned) {
+    if ($modified -contains $p) { $assigned[$p] = $true }
+  }
   # 记录已分配
   foreach ($p in $paths) { $assigned[$p] = $true }
   if ($paths.Count -eq 0) { Write-Host "   [跳过] $topic (无文件)"; continue }

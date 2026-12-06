@@ -90,6 +90,9 @@
       "pricingAppLabel": "App",
       "pricingSave": "Save Pricing Defaults"
     },
+    "ipDiagnostics": {
+      "route": "The remote is managed by CC Switch routing"
+    },
     "configDirectoryOverride": "Configuration Directory Override (Advanced)",
     "claudeConfigDir": "Claude Code Configuration Directory",
     "codexConfigDir": "Codex Configuration Directory",
@@ -110,9 +113,9 @@
         "description": "Enable takeover, batch apply and other enhanced features for SSH remote hosts/containers; turn off to restore native cc-switch and hide all SSH remote entries."
       },
       "autoImportDefault": {
-        "title": "Auto-read current config from SSH remote",
-        "description": "When enabled, the default card shows the remote machine's current app config in real time; when off, it no longer actively pulls the latest config so the UI refreshes faster.",
-        "note": "Note: this setting only applies to Claude, Codex, Gemini, Grok Build; OpenCode, OpenClaw, Hermes always follow the current app."
+        "title": "Detect remote config drift",
+        "description": "When enabled, each remote panel load compares the machine's actual in-effect config; if it matches no card, a notice appears above the list. Disable to skip that read and refresh faster.",
+        "note": "Note: this setting only applies to Claude, Codex, Gemini, Grok Build; for OpenCode, OpenClaw and Hermes the live file is the list itself."
       }
     },
     "floatingWindow": "Floating widget",
@@ -551,6 +554,17 @@
   "remote": {
     "readingConfigPrefix": "Reading ",
     "readingConfigSuffix": " config…",
+    "defaultProviderName": "In use",
+    "live": {
+      "drift": "The remote config was modified outside CC Switch",
+      "reapply": "Re-apply current card",
+      "managed": "In effect remotely: {{name}}",
+      "unmanaged": "The remote config is not managed here (it matches no card)",
+      "import": "Import as card",
+      "importing": "Importing…",
+      "importName": "Remote current config",
+      "route": "The remote is managed by CC Switch routing"
+    },
     "cliInstalledBadge": "Installed",
     "cliDetectFailed": "Detecting/unknown",
     "cliNotInstalledBadge": "Not installed",
