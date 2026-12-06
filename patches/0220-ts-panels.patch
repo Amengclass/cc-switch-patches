@@ -3516,6 +3516,52 @@ index 1acda7d..03604fc 100644
    style: AgentReaderStyle;
    /** 助手名（Claude Code / Codex …） */
    appName: string;
+diff --git a/src/components/settings/AboutSection.tsx b/src/components/settings/AboutSection.tsx
+index a38c9c6..2ad538b 100644
+--- a/src/components/settings/AboutSection.tsx
++++ b/src/components/settings/AboutSection.tsx
+@@ -37,6 +37,10 @@ interface AboutSectionProps {
+ // 应用自身版本（getVersion，本地毫秒级、无网络）也缓存一份，纯为重挂时免去 loading 闪烁。
+ let appVersionCache: string | null = null;
+ 
++// 本补丁层（CC Switch Magic）的发布页；关于页在官方版本下面再挂一行入口
++const MAGIC_RELEASES_URL =
++  "https://github.com/Amengclass/cc-switch-patches/releases";
++
+ // 邀 Star 条关掉后记在本机（纯界面偏好，不进库、不随云同步）
+ const STAR_PROMPT_DISMISSED_KEY = "ccswitch:about:starPromptDismissed";
+ 
+@@ -157,6 +161,13 @@ export function AboutSection({
+     void settingsApi.openExternal("https://github.com/farion1231/cc-switch");
+   }, []);
+ 
++  const handleOpenMagicRelease = useCallback(() => {
++    const tag = version ? `v${version}-Magic` : "";
++    void settingsApi.openExternal(
++      tag ? `${MAGIC_RELEASES_URL}/tag/${tag}` : MAGIC_RELEASES_URL,
++    );
++  }, [version]);
++
+   const handleDismissStarPrompt = useCallback(() => {
+     setStarPromptDismissed(true);
+     try {
+@@ -256,6 +267,16 @@ export function AboutSection({
+               </Badge>
+             )}
+           </div>
++          {version && (
++            <button
++              type="button"
++              onClick={handleOpenMagicRelease}
++              className="mt-1 inline-flex items-center gap-1 text-caption text-fg-2 underline-offset-2 transition-colors hover:text-fg-1 hover:underline"
++            >
++              {`CC Switch Magic v${displayVersion}-Magic`}
++              <ExternalLink className="h-3 w-3" />
++            </button>
++          )}
+         </div>
+         <Button
+           type="button"
 diff --git a/src/components/settings/SettingsPage.tsx b/src/components/settings/SettingsPage.tsx
 index 8eadc4a..c5be206 100644
 --- a/src/components/settings/SettingsPage.tsx
