@@ -1,0 +1,19 @@
+diff --git a/src/components/shell/AppGlyph.tsx b/src/components/shell/AppGlyph.tsx
+--- a/src/components/shell/AppGlyph.tsx
++++ b/src/components/shell/AppGlyph.tsx
+@@ -55,10 +55,14 @@ const BADGE_ICON: Record<AppGlyphBadge, typeof Terminal> = {
+   desktop: Monitor,
+ };
+ 
+-// Claude Code 和 Claude Desktop 用同一个图标，靠右下角的小角标区分终端与桌面
++// Claude Code 和 Claude Desktop 用同一个图标，靠右下角的小角标区分终端与桌面。
++// WorkBuddy / ZCode 本身没有命令行聊天客户端，整个应用就是桌面端，同样标桌面角标，
++// 避免用户以为它们像其他工具一样能在远端终端里直接跑。
+ const APP_BADGE_ICON: Partial<Record<AppId, AppGlyphBadge>> = {
+   claude: "terminal",
+   "claude-desktop": "desktop",
++  workbuddy: "desktop",
++  zcode: "desktop",
+ };
+ 
+ interface AppGlyphProps {

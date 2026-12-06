@@ -21,6 +21,10 @@
   `message` + `part` 两表还原并按 message 归组，删除时按 part → message → session 顺序清理
 - 补丁层新增 `0141-rust-agy-remote-sessions.patch`、`0142-rust-zcode-remote-sessions.patch`
   （官方 `providers/agy.rs`、`providers/zcode.rs` 的纯解析函数暴露给远端复用）
+- **桌面端应用角标**：WorkBuddy / ZCode 没有命令行聊天客户端（本身即桌面应用），在
+  `AppGlyph` 里加上与 Claude Desktop 相同的显示器角标；应用页、侧栏、会话、MCP 等所有
+  引用应用图标的位置统一生效，避免被误认为可在远端终端直接运行的工具
+  （新增 `0250-ts-desktop-badges.patch`）
 
 ### Fixed
 
