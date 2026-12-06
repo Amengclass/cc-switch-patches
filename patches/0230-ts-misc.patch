@@ -30,7 +30,7 @@ index 9fa0c58..371c865 100644
 +  animation: provider-drop-highlight 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
 +}
 diff --git a/src/types.ts b/src/types.ts
-index 543c210..9172e1b 100644
+index 7fa62ff..17c4fa7 100644
 --- a/src/types.ts
 +++ b/src/types.ts
 @@ -431,6 +431,22 @@ export interface Settings {

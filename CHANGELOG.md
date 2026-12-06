@@ -5,6 +5,40 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 本项目的「版本号」对应**所基于的官方版本**（如 `3.20.1` = 基于官方 v3.20.1）。
 
+## [4.0.49-1] - 2026-12-07
+
+基线跟到官方 `v4.0.49`（`def5f2a`）。官方本次改了 187 个文件，其中与补丁层重叠 13 个；
+两处前端重构与我们的改动落在同一段代码，已按三方合并重贴，官方新增行为一行未丢。
+
+### Changed
+
+- **基线升级** `v4.0.48` → `v4.0.49`：overlay / patches / structured / anchors 全部按新基线重新生成，
+  13 个补丁在官方 v4.0.49 上**零冲突、零冻结**应用
+- **`src/App.tsx` 三方合并**：官方把「复制供应商」的排序计划抽成 `planDuplicateSortOrder`
+  （原卡没有 `sortIndex` 时按当前显示顺序补齐，修复 #4234）；合并后保留我们的远端分支——
+  远端目标下这批 sort 更新仍写远端 SSOT，不写本机 DB
+- **`src/hooks/useDragSort.ts` 三方合并**：接上官方的 `sortProvidersForDisplay` /
+  `planDuplicateSortOrder` 抽离，同时保留补丁层的远端乐观更新、失败回滚与远端 SSOT 写回
+- 官方新增的「每个应用都可配置目录」（Claude Desktop / MiniMax / Kimi / Antigravity / Copilot /
+  WorkBuddy / CodeBuddy / Qoder）、agy 深链网关、终端候选等能力原样保留，补丁层不干预
+
+### Verified
+
+- `cargo check --lib`：通过（exit 0，仅存量 warning）
+- `node node_modules/typescript/bin/tsc --noEmit`：通过
+- L3 功能断言：**55 / 55 通过**
+- L5 官方更新零丢失门禁：`✓ 官方更新零丢失`（151 个双方都改过的文件，豁免 0 处；
+  3 条提示均为「我方旧行被官方重构」的预期项）
+- repack 回环：2381 / 2381 文件，字节一致 2380，唯一差异是工具链重生成的 `src-tauri/Cargo.lock`
+
+复现：
+
+```powershell
+.\scripts\apply.ps1 -TargetDir <空目录> -OfficialDir <官方 v4.0.49> -Version v4.0.49
+.\scripts\verify.ps1 -OfficialDir <官方 v4.0.49> -Version v4.0.49 `
+  -UpgradeFrom <官方 v4.0.48> -UpgradeTo <官方 v4.0.49> -OurRepo <我们的 v4.0.48 组装树>
+```
+
 ## [4.0.48-5] - 2026-12-06
 
 远端读入的语义收口：不再往候选池里塞一张随刷新重建的镜像卡，改成「只在配置漂移时提示」；

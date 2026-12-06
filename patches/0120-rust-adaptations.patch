@@ -71,10 +71,10 @@ index 6742660..34db923 100644
              pub fn enabled_apps(&self) -> Vec<AppType> {
                  Self::ORDER
 diff --git a/src-tauri/src/codebuddy_config.rs b/src-tauri/src/codebuddy_config.rs
-index f10531f..fbf6fb0 100644
+index 903b5db..bd33ab6 100644
 --- a/src-tauri/src/codebuddy_config.rs
 +++ b/src-tauri/src/codebuddy_config.rs
-@@ -104,6 +104,11 @@ fn providers_in(value: &Value) -> Result<IndexMap<String, Value>, AppError> {
+@@ -107,6 +107,11 @@ fn providers_in(value: &Value) -> Result<IndexMap<String, Value>, AppError> {
      Ok(providers)
  }
  
@@ -86,7 +86,7 @@ index f10531f..fbf6fb0 100644
  /// User-level custom models, keyed by model id.
  pub(crate) fn get_providers() -> Result<IndexMap<String, Value>, AppError> {
      let document = read_document(&config_path())?;
-@@ -199,6 +204,16 @@ fn selected_model(settings: &Path) -> Option<String> {
+@@ -202,6 +207,16 @@ fn selected_model(settings: &Path) -> Option<String> {
          .map(str::to_string)
  }
  
@@ -103,7 +103,7 @@ index f10531f..fbf6fb0 100644
  fn write_entry(
      path: &Path,
      settings: &Path,
-@@ -209,7 +224,44 @@ fn write_entry(
+@@ -212,7 +227,44 @@ fn write_entry(
      let _guard = MODELS_LOCK
          .lock()
          .map_err(|_| AppError::Message("CodeBuddy models.json lock poisoned".into()))?;
@@ -149,7 +149,7 @@ index f10531f..fbf6fb0 100644
      let mut desired = document.value().clone();
      let mut models = models_of(&desired)?;
      let position = models
-@@ -244,10 +296,10 @@ fn write_entry(
+@@ -247,10 +299,10 @@ fn write_entry(
          }
          None => {
              let Some(index) = position else {
@@ -162,7 +162,7 @@ index f10531f..fbf6fb0 100644
              let selected = selected
                  .as_deref()
                  .map(|model| model.strip_prefix(CUSTOM_MODEL_PREFIX).unwrap_or(model));
-@@ -264,14 +316,10 @@ fn write_entry(
+@@ -267,14 +319,10 @@ fn write_entry(
          .as_object_mut()
          .expect("JsoncDocument root is an object")
          .insert("models".into(), Value::Array(models));
@@ -181,10 +181,10 @@ index f10531f..fbf6fb0 100644
  
  pub(crate) fn set_provider(id: &str, config: Value) -> Result<(), AppError> {
 diff --git a/src-tauri/src/commands/config.rs b/src-tauri/src/commands/config.rs
-index 121439d..c39dbb5 100644
+index 51f0263..e2507ab 100644
 --- a/src-tauri/src/commands/config.rs
 +++ b/src-tauri/src/commands/config.rs
-@@ -174,7 +174,7 @@ pub async fn get_config_dir(app: String) -> Result<String, String> {
+@@ -184,7 +184,7 @@ pub async fn get_config_dir(
  }
  
  /// 每个应用的配置目录：设置页显示的路径和「打开文件夹」打开的是同一个。
@@ -207,7 +207,7 @@ index 956e631..909a7be 100644
          let event_data = serde_json::json!({
              "appType": app_type,
 diff --git a/src-tauri/src/commands/mod.rs b/src-tauri/src/commands/mod.rs
-index b4c5bb1..7fc67dd 100644
+index 3c254bd..f3680b4 100644
 --- a/src-tauri/src/commands/mod.rs
 +++ b/src-tauri/src/commands/mod.rs
 @@ -5,7 +5,7 @@ mod claude_account;
@@ -349,7 +349,7 @@ index df4e78f..c82eefd 100644
      state.proxy_service.stop().await
  }
 diff --git a/src-tauri/src/commands/settings.rs b/src-tauri/src/commands/settings.rs
-index a19ea70..e20f703 100644
+index ea3cae9..8e8045d 100644
 --- a/src-tauri/src/commands/settings.rs
 +++ b/src-tauri/src/commands/settings.rs
 @@ -63,6 +63,19 @@ fn merge_settings_for_save(
@@ -383,7 +383,7 @@ index a19ea70..e20f703 100644
      // 经典子 agent 开关、聚合子 agent 模型/强度和聚合自动审批模型都只影响 Stack 模式下
      // 写给 Codex 的内容。
      let stack_settings_changed = merged.codex_stack_classic_tools
-@@ -203,6 +220,15 @@ pub async fn save_settings(
+@@ -212,6 +229,15 @@ pub async fn save_settings(
          }
      }
  
@@ -628,10 +628,10 @@ index 1d6932a..310c855 100644
          Value::Object(map) => {
              let mut sorted_map = Map::new();
 diff --git a/src-tauri/src/copilot_config.rs b/src-tauri/src/copilot_config.rs
-index 1b96997..17ff6dd 100644
+index f26a14f..da5c6e6 100644
 --- a/src-tauri/src/copilot_config.rs
 +++ b/src-tauri/src/copilot_config.rs
-@@ -986,6 +986,36 @@ fn check_default(
+@@ -989,6 +989,36 @@ fn check_default(
      ))
  }
  
@@ -695,7 +695,7 @@ index 4264e56..22eb844 100644
              "mcode" => apps.mcode = true,
              "kimi" => apps.kimi = true,
 diff --git a/src-tauri/src/deeplink/tests.rs b/src-tauri/src/deeplink/tests.rs
-index a8dbb5a..bc93b72 100644
+index 7bd1593..8a47bfa 100644
 --- a/src-tauri/src/deeplink/tests.rs
 +++ b/src-tauri/src/deeplink/tests.rs
 @@ -266,7 +266,7 @@ fn parse_mcp_deeplink_and_apps_stay_in_sync_for_all_mcp_clients() {
@@ -984,10 +984,10 @@ index 0b48e86..59dee45 100644
  
  // ============================================================================
 diff --git a/src-tauri/src/kimi_config.rs b/src-tauri/src/kimi_config.rs
-index a667691..9814f47 100644
+index ad9f904..6649250 100644
 --- a/src-tauri/src/kimi_config.rs
 +++ b/src-tauri/src/kimi_config.rs
-@@ -255,11 +255,25 @@ pub(crate) fn validate_provider(id: &str, config: &Value) -> Result<(), AppError
+@@ -258,11 +258,25 @@ pub(crate) fn validate_provider(id: &str, config: &Value) -> Result<(), AppError
      Ok(())
  }
  
@@ -1018,7 +1018,7 @@ index a667691..9814f47 100644
              .parse::<toml_edit::DocumentMut>()
              .map_err(|_| AppError::Config("Invalid Kimi Code TOML configuration".into()))?;
          let serialized = toml::to_string(after).map_err(|e| AppError::Config(e.to_string()))?;
-@@ -292,8 +306,13 @@ fn write(path: &Path, before: &Value, after: &Value) -> Result<(), AppError> {
+@@ -295,8 +309,13 @@ fn write(path: &Path, before: &Value, after: &Value) -> Result<(), AppError> {
          if before.get("default_model") != after.get("default_model") {
              document["default_model"] = next["default_model"].clone();
          }
@@ -1034,7 +1034,7 @@ index a667691..9814f47 100644
      atomic_write_private(path, text.as_bytes())
  }
  
-@@ -306,7 +325,7 @@ fn update(path: &Path, id: &str, config: Option<Value>, create: bool) -> Result<
+@@ -309,7 +328,7 @@ fn update(path: &Path, id: &str, config: Option<Value>, create: bool) -> Result<
      write(path, &before, &after)
  }
  
@@ -1777,10 +1777,10 @@ index 69de68d..db600d1 100644
  use indexmap::IndexMap;
  use serde::Deserialize;
 diff --git a/src-tauri/src/services/provider/usage.rs b/src-tauri/src/services/provider/usage.rs
-index c78ddc9..dd35af4 100644
+index 0ae9848..6451beb 100644
 --- a/src-tauri/src/services/provider/usage.rs
 +++ b/src-tauri/src/services/provider/usage.rs
-@@ -219,6 +219,52 @@ pub async fn query_usage(
+@@ -260,6 +260,52 @@ pub async fn query_usage(
      .await
  }
  
@@ -2056,7 +2056,7 @@ index 2f631ef..ec53930 100644
  
  /// 解析中的消息；全部记录处理完后再统一投影出 `content`（结果记录会回填前面的 ToolCall）。
 diff --git a/src-tauri/src/session_manager/providers/codebuddy.rs b/src-tauri/src/session_manager/providers/codebuddy.rs
-index 0bd11fb..39a5d8b 100644
+index f9c8470..e70fecb 100644
 --- a/src-tauri/src/session_manager/providers/codebuddy.rs
 +++ b/src-tauri/src/session_manager/providers/codebuddy.rs
 @@ -23,7 +23,7 @@ use super::blocks::{
@@ -2084,7 +2084,7 @@ index 0bd11fb..39a5d8b 100644
      let parse = |line: &String| serde_json::from_str::<Value>(line).ok();
      let head: Vec<Value> = head.iter().filter_map(parse).collect();
      let tail: Vec<Value> = tail.iter().filter_map(parse).collect();
-@@ -230,8 +239,14 @@ fn tool_status(record: &Value) -> ToolStatus {
+@@ -236,8 +245,14 @@ fn tool_status(record: &Value) -> ToolStatus {
  }
  
  pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
@@ -2100,7 +2100,7 @@ index 0bd11fb..39a5d8b 100644
          let ts = record.get("timestamp").and_then(parse_timestamp_to_ms);
          let (role, blocks, with_usage) = match kind(&record) {
              "message" if role(&record) == "user" => {
-@@ -278,7 +293,7 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
+@@ -284,7 +299,7 @@ pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
                  let raw = record.get("arguments").cloned().unwrap_or(Value::Null);
                  let input = match &raw {
                      Value::String(text) => {
@@ -3401,7 +3401,7 @@ index 16bcc26..0e54d9d 100644
          let (role, blocks) = match kind(&record) {
              "message" if role(&record) == "user" => {
 diff --git a/src-tauri/src/settings.rs b/src-tauri/src/settings.rs
-index ee7a4ad..5c700a2 100644
+index 4ac9259..8a30ba1 100644
 --- a/src-tauri/src/settings.rs
 +++ b/src-tauri/src/settings.rs
 @@ -506,6 +506,15 @@ pub struct UsageDisplaySettings {
@@ -3420,7 +3420,7 @@ index ee7a4ad..5c700a2 100644
  /// 应用设置结构
  ///
  /// 存储设备级别设置，保存在本地 `~/.cc-switch/settings.json`，不随数据库同步。
-@@ -779,6 +788,36 @@ pub struct AppSettings {
+@@ -799,6 +808,36 @@ pub struct AppSettings {
      #[serde(default, skip_serializing_if = "Option::is_none")]
      pub preferred_terminal: Option<String>,
  
@@ -3457,7 +3457,7 @@ index ee7a4ad..5c700a2 100644
      // ===== 本机自动迁移状态 =====
      #[serde(default, skip_serializing_if = "Option::is_none")]
      pub local_migrations: Option<LocalMigrations>,
-@@ -879,6 +918,15 @@ impl Default for AppSettings {
+@@ -908,6 +947,15 @@ impl Default for AppSettings {
              backup_retain_count: None,
              backup_max_total_mb: None,
              preferred_terminal: None,
@@ -3473,7 +3473,7 @@ index ee7a4ad..5c700a2 100644
              local_migrations: None,
          }
      }
-@@ -1223,6 +1271,30 @@ where
+@@ -1261,6 +1309,30 @@ where
      Ok(())
  }
  
@@ -3505,7 +3505,7 @@ index ee7a4ad..5c700a2 100644
      get_settings()
          .local_migrations
 diff --git a/src-tauri/src/tray.rs b/src-tauri/src/tray.rs
-index e5ac4d1..85b890a 100644
+index 278ed3a..f776635 100644
 --- a/src-tauri/src/tray.rs
 +++ b/src-tauri/src/tray.rs
 @@ -75,6 +75,7 @@ pub struct TrayTexts {
@@ -3695,7 +3695,7 @@ index e5ac4d1..85b890a 100644
      Ok(TrayModel { entries, status })
  }
  
-@@ -3980,6 +4049,8 @@ fn emit_switched(app: &tauri::AppHandle, app_type: &AppType, provider_id: &str)
+@@ -3983,6 +4052,8 @@ fn emit_switched(app: &tauri::AppHandle, app_type: &AppType, provider_id: &str)
      if let Err(e) = app.emit("proxy-flags-changed", event_data.clone()) {
          log::error!("发射 proxy-flags-changed 事件失败: {e}");
      }
@@ -3704,7 +3704,7 @@ index e5ac4d1..85b890a 100644
      if let Err(e) = app.emit("provider-switched", event_data) {
          log::error!("发射 provider-switched 事件失败: {e}");
      }
-@@ -4035,6 +4106,10 @@ pub fn handle_tray_menu_event(app: &tauri::AppHandle, event_id: &str) {
+@@ -4038,6 +4109,10 @@ pub fn handle_tray_menu_event(app: &tauri::AppHandle, event_id: &str) {
                  log::error!("打开官方网站失败: {e}");
              }
          }
@@ -3757,10 +3757,10 @@ index 42bfd97..770c8b0 100644
          );
      }
 diff --git a/src-tauri/src/workbuddy_config.rs b/src-tauri/src/workbuddy_config.rs
-index a435222..30a3a17 100644
+index e44a0ee..ef00556 100644
 --- a/src-tauri/src/workbuddy_config.rs
 +++ b/src-tauri/src/workbuddy_config.rs
-@@ -110,7 +110,13 @@ pub(crate) fn get_providers() -> Result<IndexMap<String, Value>, AppError> {
+@@ -113,7 +113,13 @@ pub(crate) fn get_providers() -> Result<IndexMap<String, Value>, AppError> {
  }
  
  fn providers_at(path: &Path) -> Result<IndexMap<String, Value>, AppError> {
@@ -3775,7 +3775,7 @@ index a435222..30a3a17 100644
      let mut grouped: IndexMap<String, Vec<Map<String, Value>>> = IndexMap::new();
      for model in models_of(&document)? {
          let (Some(owner), Some(object)) = (owner_of(model), model.as_object()) else {
-@@ -256,9 +262,35 @@ fn is_blank(value: &Value) -> bool {
+@@ -259,9 +265,35 @@ fn is_blank(value: &Value) -> bool {
      }
  }
  
@@ -3813,7 +3813,7 @@ index a435222..30a3a17 100644
      let existing = models_of(&document)?.to_vec();
      let removed_ids: Vec<String> = existing
          .iter()
-@@ -278,7 +310,7 @@ fn update(path: &Path, id: &str, config: Option<&Value>) -> Result<(), AppError>
+@@ -281,7 +313,7 @@ fn update(path: &Path, id: &str, config: Option<&Value>) -> Result<(), AppError>
          .collect();
  
      if config.is_none() && removed_ids.is_empty() {
@@ -3822,7 +3822,7 @@ index a435222..30a3a17 100644
      }
  
      // 同一个模型 id 在 WorkBuddy 里只能有一条；别人的条目（用户自己的或别的供应商的）不覆盖。
-@@ -320,6 +352,14 @@ fn update(path: &Path, id: &str, config: Option<&Value>) -> Result<(), AppError>
+@@ -323,6 +355,14 @@ fn update(path: &Path, id: &str, config: Option<&Value>) -> Result<(), AppError>
          }
      }
  

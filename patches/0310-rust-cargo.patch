@@ -1,12 +1,12 @@
 diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
-index 2543967..b65dbab 100644
+index 3d4b7fc..05c76fd 100644
 --- a/src-tauri/Cargo.toml
 +++ b/src-tauri/Cargo.toml
 @@ -1,5 +1,5 @@
  [package]
 -name = "cc-switch"
 +name = "cc-switch-magic"
- version = "4.0.48"
+ version = "4.0.49"
  description = "All-in-One Assistant for Claude Code, Codex & Gemini CLI"
  authors = ["Jason Young"]
 @@ -51,6 +51,8 @@ toml_edit = "0.22"

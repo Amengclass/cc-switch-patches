@@ -1,12 +1,18 @@
 diff --git a/src/hooks/useDragSort.ts b/src/hooks/useDragSort.ts
-index c513653..a6eb393 100644
+index 5e1b684..675e9aa 100644
 --- a/src/hooks/useDragSort.ts
 +++ b/src/hooks/useDragSort.ts
-@@ -14,8 +14,15 @@ import type { Provider } from "@/types";
+@@ -14,6 +14,7 @@ import type { Provider } from "@/types";
  import { providersApi, type AppId } from "@/lib/api";
  import { appHas } from "@/config/appSpecs";
  import { getLocaleFromLanguage } from "@/components/usage/format";
 +import { updateRemoteProviderSortOrder } from "@/lib/api/remote";
+ 
+ /**
+  * 供应商卡片的显示顺序：有 sortIndex 的按它排在前面，其余按创建时间、再按名称。
+@@ -82,7 +83,13 @@ export function planDuplicateSortOrder(
+   };
+ }
  
 -export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
 +export function useDragSort(
@@ -19,7 +25,7 @@ index c513653..a6eb393 100644
    const queryClient = useQueryClient();
    const { t, i18n } = useTranslation();
  
-@@ -71,25 +78,90 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
+@@ -124,25 +131,90 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
          sortIndex: index,
        }));
  
@@ -94,20 +100,13 @@ index c513653..a6eb393 100644
 +              remoteContainerId || "__host__",
 +              appId,
 +            ],
-           });
--        }
++          });
 +        } else {
 +          await providersApi.updateSortOrder(updates, appId);
 +          await queryClient.invalidateQueries({
 +            queryKey: ["providers", appId],
-+          });
-+
-+          // Routing apps derive failover order from sort_index.
-+          if (appHas(appId, "localProxy")) {
-+            await queryClient.invalidateQueries({
-+              queryKey: ["failoverQueue", appId],
-+            });
-+          }
+           });
+-        }
  
 -        // 更新托盘菜单以反映新的排序（失败不影响主操作）
 -        try {
@@ -115,6 +114,13 @@ index c513653..a6eb393 100644
 -        } catch (trayError) {
 -          console.error("Failed to update tray menu after sort", trayError);
 -          // 托盘菜单更新失败不影响排序成功
++          // Routing apps derive failover order from sort_index.
++          if (appHas(appId, "localProxy")) {
++            await queryClient.invalidateQueries({
++              queryKey: ["failoverQueue", appId],
++            });
++          }
++
 +          // 更新托盘菜单以反映新的排序（失败不影响主操作）
 +          try {
 +            await providersApi.updateTrayMenu();
@@ -125,7 +131,7 @@ index c513653..a6eb393 100644
          }
  
          toast.success(
-@@ -100,8 +172,14 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
+@@ -153,8 +225,14 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
          );
        } catch (error) {
          console.error("Failed to update provider sort order", error);
@@ -142,7 +148,7 @@ index c513653..a6eb393 100644
          toast.error(
            t("provider.sortUpdateFailed", {
              defaultValue: "排序更新失败",
-@@ -109,7 +187,7 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
+@@ -162,7 +240,7 @@ export function useDragSort(providers: Record<string, Provider>, appId: AppId) {
          );
        }
      },
