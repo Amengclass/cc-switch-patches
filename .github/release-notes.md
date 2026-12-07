@@ -19,7 +19,8 @@
 | Windows | `…-Windows-Setup.exe` | 安装版（推荐） |
 | Windows | `…-Windows.msi` | MSI 安装包 |
 | Windows | `…-Windows-Portable.zip` | 免安装，解压即用 |
-| macOS | `…-macOS.dmg` | **未签名**：首次打开请右键 → 打开 |
+| macOS（Apple Silicon） | `…-macOS-arm64.dmg` | **未签名**：首次打开请右键 → 打开 |
+| macOS（Intel） | `…-macOS-x64.dmg` | **未签名**：首次打开请右键 → 打开 |
 | Linux | `…-Linux.deb` | Debian / Ubuntu |
 | Linux | `…-Linux.AppImage` | 通用，`chmod +x` 后直接运行 |
 

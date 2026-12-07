@@ -109,7 +109,8 @@ Built automatically by GitHub Actions, named after the upstream convention:
 | Platform | Artifact |
 |---|---|
 | Windows | `CC-Switch-Magic-<version>-Windows-Portable.zip` (portable) / `.msi` / `-Setup.exe` |
-| macOS | `CC-Switch-Magic-<version>-macOS.dmg` |
+| macOS (Apple Silicon) | `CC-Switch-Magic-<version>-macOS-arm64.dmg` |
+| macOS (Intel) | `CC-Switch-Magic-<version>-macOS-x64.dmg` |
 | Linux | `CC-Switch-Magic-<version>-Linux.deb` / `-Linux.AppImage` |
 
 → [See all build artifacts](https://github.com/Amengclass/cc-switch-patches/actions)
