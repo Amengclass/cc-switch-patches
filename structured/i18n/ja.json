@@ -93,6 +93,7 @@
       "modeSystem": "システムプロキシに従う",
       "modeDirect": "直接接続",
       "modeCustom": "カスタムプロキシ",
+      "switched": "{{mode}}に切り替えました",
       "hintSystem": "URL を空欄にするかこれを選択：プロキシを指定せず、システムプロキシ（Windows のプロキシ設定と HTTP_PROXY/HTTPS_PROXY/ALL_PROXY）に従います。",
       "hintDirect": "すべてのリクエストをプロキシなしで直接送信します（システムプロキシも含む）。",
       "hintCustom": "すべてのリクエストを下のプロキシ経由で送信します。ローカルルーティング有効時はアプリのリクエストもこのプロキシを使います。"

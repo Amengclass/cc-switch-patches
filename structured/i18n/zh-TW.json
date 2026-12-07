@@ -93,6 +93,7 @@
       "modeSystem": "跟隨系統代理",
       "modeDirect": "直連",
       "modeCustom": "自訂代理",
+      "switched": "已切換為{{mode}}",
       "hintSystem": "不指定代理：跟隨系統代理（Windows 系統代理與 HTTP_PROXY/HTTPS_PROXY/ALL_PROXY 環境變數）。",
       "hintDirect": "所有請求直連，不走任何代理，包括系統代理。",
       "hintCustom": "所有請求都經過下面填寫的代理。開啟本地路由時，應用的請求也會經過此代理。"

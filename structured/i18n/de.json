@@ -93,6 +93,7 @@
       "modeSystem": "Systemproxy folgen",
       "modeDirect": "Direkt",
       "modeCustom": "Eigener Proxy",
+      "switched": "Gewechselt zu {{mode}}",
       "hintSystem": "Keine URL oder diese Option: keinen Proxy vorgeben und dem Systemproxy folgen (Windows-Proxy sowie HTTP_PROXY/HTTPS_PROXY/ALL_PROXY).",
       "hintDirect": "Alle Anfragen direkt senden, ohne Proxy – auch ohne Systemproxy.",
       "hintCustom": "Alle Anfragen über den unten angegebenen Proxy senden. Bei aktivem lokalem Routing nutzen auch App-Anfragen diesen Proxy."

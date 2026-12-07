@@ -93,6 +93,7 @@
       "modeSystem": "Follow system proxy",
       "modeDirect": "Direct",
       "modeCustom": "Custom proxy",
+      "switched": "Switched to {{mode}}",
       "hintSystem": "No explicit proxy: follow the system proxy (Windows proxy settings and HTTP_PROXY/HTTPS_PROXY/ALL_PROXY).",
       "hintDirect": "Send every request directly, bypassing all proxies, including the system proxy.",
       "hintCustom": "Send every request through the proxy below. When local routing is enabled, app requests also use it."

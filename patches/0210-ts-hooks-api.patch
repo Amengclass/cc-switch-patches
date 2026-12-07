@@ -157,6 +157,30 @@ index 5e1b684..675e9aa 100644
    );
  
    return {
+diff --git a/src/hooks/useGlobalProxy.ts b/src/hooks/useGlobalProxy.ts
+index 36a39b3..c120aec 100644
+--- a/src/hooks/useGlobalProxy.ts
++++ b/src/hooks/useGlobalProxy.ts
+@@ -35,9 +35,16 @@ export function useSetGlobalProxyUrl() {
+   const { t } = useTranslation();
+ 
+   return useMutation({
+-    mutationFn: setGlobalProxyUrl,
+-    onSuccess: () => {
+-      toast.success(t("settings.globalProxy.saved"));
++    mutationFn: ({
++      url,
++    }: {
++      url: string;
++      successMessage?: string;
++    }): Promise<void> => setGlobalProxyUrl(url),
++    onSuccess: (_data, variables) => {
++      toast.success(
++        variables.successMessage ?? t("settings.globalProxy.saved"),
++      );
+       queryClient.invalidateQueries({ queryKey: ["globalProxyUrl"] });
+       queryClient.invalidateQueries({ queryKey: ["upstreamProxyStatus"] });
+     },
 diff --git a/src/hooks/useHermes.ts b/src/hooks/useHermes.ts
 index 7b1e12e..efd62b4 100644
 --- a/src/hooks/useHermes.ts

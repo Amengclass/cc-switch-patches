@@ -3585,7 +3585,7 @@ index a38c9c6..2e89930 100644
    );
  }
 diff --git a/src/components/settings/GlobalProxySettings.tsx b/src/components/settings/GlobalProxySettings.tsx
-index 8711345..7371a3d 100644
+index 8711345..177e115 100644
 --- a/src/components/settings/GlobalProxySettings.tsx
 +++ b/src/components/settings/GlobalProxySettings.tsx
 @@ -9,6 +9,13 @@ import { useTranslation } from "react-i18next";
@@ -3620,7 +3620,7 @@ index 8711345..7371a3d 100644
    const [url, setUrl] = useState("");
    const [username, setUsername] = useState("");
    const [password, setPassword] = useState("");
-@@ -92,17 +103,32 @@ export function GlobalProxySettings() {
+@@ -92,20 +103,58 @@ export function GlobalProxySettings() {
  
    // 同步远程配置
    useEffect(() => {
@@ -3629,14 +3629,8 @@ index 8711345..7371a3d 100644
 +    if (savedUrl === undefined) return;
 +    if (savedUrl === DIRECT_PROXY_URL) {
 +      setMode("direct");
-+      setUrl("");
-+      setUsername("");
-+      setPassword("");
 +    } else if (!savedUrl) {
 +      setMode("system");
-+      setUrl("");
-+      setUsername("");
-+      setPassword("");
 +    } else {
 +      setMode("custom");
 +      const { baseUrl, username: u, password: p } = extractAuth(savedUrl);
@@ -3653,11 +3647,43 @@ index 8711345..7371a3d 100644
 +    if (mode === "custom" && !fullUrl) return;
 +    const value =
 +      mode === "direct" ? DIRECT_PROXY_URL : mode === "system" ? "" : fullUrl;
-+    await setMutation.mutateAsync(value);
++    await setMutation.mutateAsync({ url: value });
      setDirty(false);
    };
  
-@@ -151,65 +177,53 @@ export function GlobalProxySettings() {
++  // 系统代理 / 直连是纯开关，切换即保存；自定义要等用户填完地址再保存
++  const handleModeChange = async (next: ProxyMode) => {
++    if (next === mode) return;
++    const previous = mode;
++    const wasDirty = dirty;
++    setMode(next);
++    setDetected([]);
++    if (next === "custom") {
++      setDirty(true);
++      return;
++    }
++    setDirty(false);
++    try {
++      await setMutation.mutateAsync({
++        url: next === "direct" ? DIRECT_PROXY_URL : "",
++        successMessage: t("settings.globalProxy.switched", {
++          mode: t(
++            next === "direct"
++              ? "settings.globalProxy.modeDirect"
++              : "settings.globalProxy.modeSystem",
++          ),
++        }),
++      });
++    } catch {
++      setMode(previous);
++      setDirty(wasDirty);
++    }
++  };
++
+   const handleTest = async () => {
+     if (fullUrl) {
+       await testMutation.mutateAsync(fullUrl);
+@@ -151,129 +200,172 @@ export function GlobalProxySettings() {
    return (
      <div className="space-y-3">
        {/* 描述 */}
@@ -3679,6 +3705,7 @@ index 8711345..7371a3d 100644
 -          value={url}
 -          onChange={(e) => {
 -            setUrl(e.target.value);
+-            setDirty(true);
 +      {/* 出站方式：跟随系统 / 直连 / 自定义 */}
 +      <div className="flex flex-wrap items-center gap-2">
 +        <span className="text-sm text-fg-2">
@@ -3687,9 +3714,7 @@ index 8711345..7371a3d 100644
 +        <Select
 +          value={mode}
 +          onValueChange={(value) => {
-+            setMode(value as ProxyMode);
-+            setDetected([]);
-             setDirty(true);
++            void handleModeChange(value as ProxyMode);
            }}
 -          onKeyDown={handleKeyDown}
 -          className="font-mono text-sm flex-1"
@@ -3735,7 +3760,16 @@ index 8711345..7371a3d 100644
 -            <X className="h-4 w-4" />
 -          </Button>
 -        </HoverTip>
-+        >
+-        <Button
+-          onClick={handleSave}
+-          disabled={!dirty || setMutation.isPending}
+-          size="sm"
+         >
+-          {setMutation.isPending && (
+-            <Loader2 className="h-4 w-4 animate-spin" />
+-          )}
+-          {t("common.save")}
+-        </Button>
 +          <SelectTrigger className="w-[200px]">
 +            <SelectValue />
 +          </SelectTrigger>
@@ -3751,21 +3785,6 @@ index 8711345..7371a3d 100644
 +            </SelectItem>
 +          </SelectContent>
 +        </Select>
-         <Button
-           onClick={handleSave}
--          disabled={!dirty || setMutation.isPending}
-+          disabled={
-+            !dirty ||
-+            setMutation.isPending ||
-+            (mode === "custom" && !fullUrl)
-+          }
-           size="sm"
-+          className="ml-auto"
-         >
-           {setMutation.isPending && (
-             <Loader2 className="h-4 w-4 animate-spin" />
-@@ -218,62 +232,121 @@ export function GlobalProxySettings() {
-         </Button>
        </div>
  
 -      {/* 认证信息：用户名 + 密码（可选） */}
@@ -3864,22 +3883,7 @@ index 8711345..7371a3d 100644
 +              </Button>
 +            </HoverTip>
 +          </div>
- 
--      {/* 扫描结果 */}
--      {detected.length > 0 && (
--        <div className="flex flex-wrap gap-2">
--          {detected.map((p) => (
--            <Button
--              key={p.url}
--              variant="secondary"
--              size="sm"
--              onClick={() => handleSelect(p.url)}
--              className="font-mono text-xs"
--            >
--              {p.url}
--            </Button>
--          ))}
--        </div>
++
 +          {/* 认证信息：用户名 + 密码（可选） */}
 +          <div className="flex gap-2">
 +            <Input
@@ -3937,6 +3941,30 @@ index 8711345..7371a3d 100644
 +              ))}
 +            </div>
 +          )}
+ 
+-      {/* 扫描结果 */}
+-      {detected.length > 0 && (
+-        <div className="flex flex-wrap gap-2">
+-          {detected.map((p) => (
++          <div className="flex justify-end">
+             <Button
+-              key={p.url}
+-              variant="secondary"
++              onClick={handleSave}
++              disabled={!dirty || setMutation.isPending || !fullUrl}
+               size="sm"
+-              onClick={() => handleSelect(p.url)}
+-              className="font-mono text-xs"
+             >
+-              {p.url}
++              {setMutation.isPending && (
++                <Loader2 className="h-4 w-4 animate-spin" />
++              )}
++              {t("common.save")}
+             </Button>
+-          ))}
+-        </div>
++          </div>
 +        </>
        )}
      </div>
