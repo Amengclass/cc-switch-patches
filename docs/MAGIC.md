@@ -136,6 +136,8 @@
 
 - **图像拦截钩子**：三道闸防止纯文本模型因上下文含图片块触发 400
   （PreToolUse `Read` / PreToolUse `*screenshot*` / PostToolUse `mcp__*`）
+- **关于页 Magic 卡片**：官方 CC Switch 卡片下方单独一张 `CC Switch Magic` 卡片，
+  显示本层版本并提供 GitHub / Release 入口
 - **更新提示回归上游**：用官方 `UpdateBadge`，新增 `show_update_badge` 开关
 - **窗口尺寸** 920×650（改 `tauri.windows.conf.json`，平台配置会 merge 覆盖主 config）
 - Sonner toast portaling 修复、目标选择器可滚动、聚焦样式统一

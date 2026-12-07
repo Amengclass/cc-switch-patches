@@ -1588,7 +1588,7 @@ index a5e5cdc..4b00de3 100644
    );
  }
 diff --git a/src/components/providers/OpenTerminalDialog.tsx b/src/components/providers/OpenTerminalDialog.tsx
-index 8835335..7188bf9 100644
+index 8835335..69cc82b 100644
 --- a/src/components/providers/OpenTerminalDialog.tsx
 +++ b/src/components/providers/OpenTerminalDialog.tsx
 @@ -1,7 +1,7 @@
@@ -1860,7 +1860,7 @@ index 8835335..7188bf9 100644
 +          <DialogTitle>
 +            {remoteMode
 +              ? t("provider.openTerminalDialog.remoteTitle", {
-+                  defaultValue: "在远端打开终端",
++                  defaultValue: "打开远端终端",
 +                })
 +              : t("provider.openTerminalDialog.title")}
 +          </DialogTitle>
@@ -1872,7 +1872,7 @@ index 8835335..7188bf9 100644
 +            {remoteMode
 +              ? t("provider.openTerminalDialog.remoteDescription", {
 +                  defaultValue:
-+                    "会在远端主机上打开一个终端，用 {{app}} 当前生效的配置启动。首次使用会自动配置免密登录。",
++                    "用本机终端连接远端，在所选目录中启动 {{app}}，命令都在远端执行。首次连接主机时会自动配置免密登录。",
 +                  name: provider?.name ?? "",
 +                  app: TERMINAL_APP_NAMES[appId] ?? "Claude Code",
 +                })
