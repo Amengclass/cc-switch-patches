@@ -108,8 +108,7 @@ git push origin v4.0.49-Magic
 | 平台 | 产物 |
 |---|---|
 | Windows | `CC-Switch-Magic-<版本>-Windows-Portable.zip`（便携版） / `.msi` / `-Setup.exe` |
-| macOS（Apple Silicon） | `CC-Switch-Magic-<版本>-macOS-arm64.dmg` |
-| macOS（Intel） | `CC-Switch-Magic-<版本>-macOS-x64.dmg` |
+| macOS | `CC-Switch-Magic-<版本>-macOS.dmg` |
 | Linux | `CC-Switch-Magic-<版本>-Linux.deb` / `-Linux.AppImage` |
 
 → [查看全部构建产物](https://github.com/Amengclass/cc-switch-patches/actions)
