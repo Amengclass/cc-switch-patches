@@ -88,7 +88,17 @@
     },
     "globalProxy": {
       "pricingAppLabel": "App",
-      "pricingSave": "Save Pricing Defaults"
+      "pricingSave": "Save Pricing Defaults",
+      "mode": "Ausgehender Weg",
+      "modeSystem": "Systemproxy folgen",
+      "modeDirect": "Direkt",
+      "modeCustom": "Eigener Proxy",
+      "hintSystem": "Keine URL oder diese Option: keinen Proxy vorgeben und dem Systemproxy folgen (Windows-Proxy sowie HTTP_PROXY/HTTPS_PROXY/ALL_PROXY).",
+      "hintDirect": "Alle Anfragen direkt senden, ohne Proxy – auch ohne Systemproxy.",
+      "hintCustom": "Alle Anfragen über den unten angegebenen Proxy senden. Bei aktivem lokalem Routing nutzen auch App-Anfragen diesen Proxy."
+    },
+    "ipDiagnostics": {
+      "directRoute": "Der gespeicherte globale Proxy ist Direkt: Die Prüfung läuft ohne Proxy."
     },
     "section": {
       "remoteHint": "Behavior of provider panels for SSH hosts and containers",

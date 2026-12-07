@@ -206,6 +206,43 @@ index 956e631..909a7be 100644
          // 发射 provider-switched 事件（让前端刷新当前供应商）
          let event_data = serde_json::json!({
              "appType": app_type,
+diff --git a/src-tauri/src/commands/global_proxy.rs b/src-tauri/src/commands/global_proxy.rs
+index 917ee9e..6bdb567 100644
+--- a/src-tauri/src/commands/global_proxy.rs
++++ b/src-tauri/src/commands/global_proxy.rs
+@@ -80,12 +80,16 @@ pub async fn set_global_proxy_url(
+     })
+     .await?;
+ 
+-    log::info!(
+-        "[GlobalProxy] [GP-009] Configuration updated: {}",
+-        url_opt
+-            .map(http_client::mask_url)
+-            .unwrap_or_else(|| "direct connection".to_string())
+-    );
++    let applied = url_opt
++        .map(|url| {
++            if http_client::is_direct_proxy_url(url) {
++                "direct connection".to_string()
++            } else {
++                http_client::mask_url(url)
++            }
++        })
++        .unwrap_or_else(|| "system proxy".to_string());
++    log::info!("[GlobalProxy] [GP-009] Configuration updated: {applied}");
+ 
+     Ok(())
+ }
+@@ -128,6 +132,9 @@ pub async fn test_proxy_url(url: String) -> Result<ProxyTestResult, String> {
+     if url.trim().is_empty() {
+         return Err("Proxy URL is empty".to_string());
+     }
++    if http_client::is_direct_proxy_url(&url) {
++        return Err("Direct connection has no proxy to test".to_string());
++    }
+ 
+     let start = Instant::now();
+ 
 diff --git a/src-tauri/src/commands/mod.rs b/src-tauri/src/commands/mod.rs
 index 3c254bd..f3680b4 100644
 --- a/src-tauri/src/commands/mod.rs
@@ -1559,6 +1596,118 @@ index eb6aba8..c1ae6d6 100644
                  let current_provider_id = current_provider
                      .as_ref()
                      .map(|provider| provider.id.clone())
+diff --git a/src-tauri/src/proxy/http_client.rs b/src-tauri/src/proxy/http_client.rs
+index 103374c..00278ef 100644
+--- a/src-tauri/src/proxy/http_client.rs
++++ b/src-tauri/src/proxy/http_client.rs
+@@ -26,6 +26,13 @@ static PROXY_STATE: RwLock<ProxyHttpState> = RwLock::new(ProxyHttpState {
+     https_only: None,
+ });
+ 
++/// 显式「直连」标记：与留空（跟随系统代理）区分。
++pub const DIRECT_PROXY_URL: &str = "direct://";
++
++pub fn is_direct_proxy_url(url: &str) -> bool {
++    url.trim().eq_ignore_ascii_case(DIRECT_PROXY_URL)
++}
++
+ /// 不走任何代理的客户端：上游是本机地址（Ollama、LM Studio 等）时使用
+ static DIRECT_CLIENT: OnceLock<Client> = OnceLock::new();
+ 
+@@ -122,7 +129,7 @@ pub fn init(proxy_url: Option<&str>) -> Result<(), String> {
+ /// 用于在持久化之前验证配置的有效性。
+ ///
+ /// # Arguments
+-/// * `proxy_url` - 代理 URL，None 或空字符串表示直连
++/// * `proxy_url` - 代理 URL；None/空字符串表示跟随系统代理，[`DIRECT_PROXY_URL`] 表示显式直连
+ ///
+ /// # Returns
+ /// 验证成功返回 Ok(())，失败返回错误信息
+@@ -139,7 +146,7 @@ pub fn validate_proxy(proxy_url: Option<&str>) -> Result<(), String> {
+ /// 应在 validate_proxy 成功后调用。
+ ///
+ /// # Arguments
+-/// * `proxy_url` - 代理 URL，None 或空字符串表示直连
++/// * `proxy_url` - 代理 URL；None/空字符串表示跟随系统代理，[`DIRECT_PROXY_URL`] 表示显式直连
+ pub fn apply_proxy(proxy_url: Option<&str>) -> Result<(), String> {
+     let effective_url = proxy_url.filter(|s| !s.trim().is_empty());
+     let client = build_client(effective_url)?;
+@@ -158,12 +165,16 @@ pub fn apply_proxy(proxy_url: Option<&str>) -> Result<(), String> {
+     drop(state);
+     drop(previous);
+ 
+-    log::info!(
+-        "[GlobalProxy] Applied: {}",
+-        effective_url
+-            .map(mask_url)
+-            .unwrap_or_else(|| "direct connection".to_string())
+-    );
++    let applied = effective_url
++        .map(|url| {
++            if is_direct_proxy_url(url) {
++                "direct connection".to_string()
++            } else {
++                mask_url(url)
++            }
++        })
++        .unwrap_or_else(|| "system proxy".to_string());
++    log::info!("[GlobalProxy] Applied: {applied}");
+ 
+     Ok(())
+ }
+@@ -444,8 +455,14 @@ fn build_client_from(
+     mut builder: reqwest::ClientBuilder,
+     proxy_url: Option<&str>,
+ ) -> Result<Client, String> {
+-    // 有代理地址则使用代理，否则跟随系统代理
++    // 有代理地址则使用代理；`direct://` 是显式直连；None 才跟随系统代理
+     if let Some(url) = proxy_url {
++        if is_direct_proxy_url(url) {
++            return builder
++                .no_proxy()
++                .build()
++                .map_err(|e| format!("Failed to build HTTP client: {e}"));
++        }
+         // 先验证 URL 格式和 scheme
+         let parsed = url::Url::parse(url)
+             .map_err(|e| format!("Invalid proxy URL '{}': {}", mask_url(url), e))?;
+@@ -526,6 +543,9 @@ fn proxy_points_to_loopback(value: &str) -> bool {
+ 
+ /// 隐藏 URL 中的敏感信息（用于日志）
+ pub fn mask_url(url: &str) -> String {
++    if is_direct_proxy_url(url) {
++        return DIRECT_PROXY_URL.to_string();
++    }
+     if let Ok(parsed) = url::Url::parse(url) {
+         // 隐藏用户名和密码，保留 scheme、host 和端口
+         let host = parsed.host_str().unwrap_or("?");
+@@ -738,6 +758,26 @@ mod tests {
+         assert!(result.is_ok());
+     }
+ 
++    #[test]
++    fn test_direct_marker_is_not_a_proxy_url() {
++        assert!(is_direct_proxy_url(DIRECT_PROXY_URL));
++        assert!(is_direct_proxy_url("  DIRECT://  "));
++        assert!(!is_direct_proxy_url("http://127.0.0.1:7890"));
++        assert!(validate_proxy(Some(DIRECT_PROXY_URL)).is_ok());
++    }
++
++    #[test]
++    #[serial_test::serial]
++    fn test_explicit_direct_disables_system_proxy_candidate() {
++        let _guard = lock_proxy_env();
++        let previous = get_current_proxy_url();
++        apply_proxy(Some(DIRECT_PROXY_URL)).expect("apply direct");
++        assert_eq!(get_current_proxy_url().as_deref(), Some(DIRECT_PROXY_URL));
++        // 显式直连不是「跟随系统代理」，不应再提供系统代理候选客户端
++        assert!(system_proxy_candidate().is_none());
++        apply_proxy(previous.as_deref()).expect("restore proxy");
++    }
++
+     #[test]
+     fn test_build_client_invalid_url() {
+         // reqwest::Proxy::all 对某些无效 URL 不会立即报错
 diff --git a/src-tauri/src/proxy/mod.rs b/src-tauri/src/proxy/mod.rs
 index 462f65c..09a83be 100644
 --- a/src-tauri/src/proxy/mod.rs
@@ -1626,6 +1775,22 @@ index 5e8931d..0bafe92 100644
  fn lock(edition: QoderEdition) -> Result<std::sync::MutexGuard<'static, ()>, AppError> {
      qoder_config::settings_write_lock(edition)
          .lock()
+diff --git a/src-tauri/src/services/ip_diagnostics.rs b/src-tauri/src/services/ip_diagnostics.rs
+index cae3533..33b156f 100644
+--- a/src-tauri/src/services/ip_diagnostics.rs
++++ b/src-tauri/src/services/ip_diagnostics.rs
+@@ -63,8 +63,9 @@ pub struct IpReport {
+     pub location_error: Option<DiagnosticError>,
+ }
+ 
+-/// An empty URL follows the system proxy; any build failure is reported as
+-/// `invalidProxy` so the UI never echoes a URL that may carry credentials.
++/// An empty URL follows the system proxy; `direct://` bypasses every proxy.
++/// Any build failure is reported as `invalidProxy` so the UI never echoes a
++/// URL that may carry credentials.
+ pub async fn diagnose(proxy_url: &str) -> Result<IpReport, String> {
+     let client = diagnostic_client(proxy_url)?;
+     Ok(observe(&client, EXIT_SOURCES, LOCATION_URL).await)
 diff --git a/src-tauri/src/services/provider/claude_editor.rs b/src-tauri/src/services/provider/claude_editor.rs
 index a3d59c8..757529e 100644
 --- a/src-tauri/src/services/provider/claude_editor.rs

@@ -88,7 +88,17 @@
     },
     "globalProxy": {
       "pricingAppLabel": "App",
-      "pricingSave": "Save Pricing Defaults"
+      "pricingSave": "Save Pricing Defaults",
+      "mode": "아웃바운드 경로",
+      "modeSystem": "시스템 프록시 따르기",
+      "modeDirect": "직접 연결",
+      "modeCustom": "사용자 지정 프록시",
+      "hintSystem": "URL을 비우거나 이 옵션을 선택: 프록시를 지정하지 않고 시스템 프록시(Windows 프록시 설정 및 HTTP_PROXY/HTTPS_PROXY/ALL_PROXY)를 따릅니다.",
+      "hintDirect": "모든 요청을 프록시 없이 직접 보냅니다(시스템 프록시 포함).",
+      "hintCustom": "모든 요청을 아래 프록시를 통해 보냅니다. 로컬 라우팅이 켜져 있으면 앱 요청도 이 프록시를 사용합니다."
+    },
+    "ipDiagnostics": {
+      "directRoute": "저장된 전역 프록시가 직접 연결입니다: 검사는 프록시 없이 실행됩니다."
     },
     "section": {
       "remoteHint": "Behavior of provider panels for SSH hosts and containers",

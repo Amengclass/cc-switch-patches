@@ -88,7 +88,17 @@
     },
     "globalProxy": {
       "pricingAppLabel": "App",
-      "pricingSave": "Save Pricing Defaults"
+      "pricingSave": "Save Pricing Defaults",
+      "mode": "Исходящий маршрут",
+      "modeSystem": "Следовать системному прокси",
+      "modeDirect": "Напрямую",
+      "modeCustom": "Свой прокси",
+      "hintSystem": "Оставьте URL пустым или выберите этот вариант: без явного прокси, следовать системному прокси (настройки Windows и HTTP_PROXY/HTTPS_PROXY/ALL_PROXY).",
+      "hintDirect": "Отправлять все запросы напрямую, без прокси, включая системный.",
+      "hintCustom": "Отправлять все запросы через прокси ниже. При включённой локальной маршрутизации запросы приложений также идут через него."
+    },
+    "ipDiagnostics": {
+      "directRoute": "Сохранённый глобальный прокси — «Напрямую»: проверка выполняется без прокси."
     },
     "section": {
       "remoteHint": "Behavior of provider panels for SSH hosts and containers",

@@ -88,10 +88,18 @@
     },
     "globalProxy": {
       "pricingAppLabel": "应用",
-      "pricingSave": "保存计费配置"
+      "pricingSave": "保存计费配置",
+      "mode": "出站方式",
+      "modeSystem": "跟随系统代理",
+      "modeDirect": "直连",
+      "modeCustom": "自定义代理",
+      "hintSystem": "不指定代理：跟随系统代理（Windows 系统代理与 HTTP_PROXY/HTTPS_PROXY/ALL_PROXY 环境变量）。",
+      "hintDirect": "所有请求直连，不走任何代理，包括系统代理。",
+      "hintCustom": "所有请求都经过下面填写的代理。开启本地路由时，应用的请求也会经过此代理。"
     },
     "ipDiagnostics": {
-      "route": "远端已由 CC Switch 路由接管"
+      "route": "远端已由 CC Switch 路由接管",
+      "directRoute": "已保存的全局代理为直连：检测请求不走任何代理。"
     },
     "configDirectoryOverride": "配置目录覆盖（高级）",
     "claudeConfigDir": "Claude Code 配置目录",

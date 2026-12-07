@@ -88,7 +88,17 @@
     },
     "globalProxy": {
       "pricingAppLabel": "App",
-      "pricingSave": "Save Pricing Defaults"
+      "pricingSave": "Save Pricing Defaults",
+      "mode": "Giden yol",
+      "modeSystem": "Sistem proxy'sini izle",
+      "modeDirect": "Doğrudan",
+      "modeCustom": "Özel proxy",
+      "hintSystem": "URL'yi boş bırakın veya bunu seçin: açık proxy yok; sistem proxy'sini izle (Windows proxy ayarları ve HTTP_PROXY/HTTPS_PROXY/ALL_PROXY).",
+      "hintDirect": "Tüm istekleri proxy olmadan doğrudan gönder (sistem proxy'si dahil).",
+      "hintCustom": "Tüm istekleri aşağıdaki proxy üzerinden gönder. Yerel yönlendirme açıkken uygulama istekleri de bu proxy'yi kullanır."
+    },
+    "ipDiagnostics": {
+      "directRoute": "Kayıtlı genel proxy Doğrudan: kontrol proxy olmadan çalışır."
     },
     "section": {
       "remoteHint": "Behavior of provider panels for SSH hosts and containers",

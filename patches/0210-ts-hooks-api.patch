@@ -2472,6 +2472,49 @@ index 7df3448..4d314ed 100644
 +    container: container ?? null,
 +  });
 +}
+diff --git a/src/lib/api/globalProxy.ts b/src/lib/api/globalProxy.ts
+index 58cb625..046dd42 100644
+--- a/src/lib/api/globalProxy.ts
++++ b/src/lib/api/globalProxy.ts
+@@ -6,6 +6,9 @@
+ 
+ import { invoke } from "@tauri-apps/api/core";
+ 
++/** 显式直连标记，必须与后端 `http_client::DIRECT_PROXY_URL` 一致。 */
++export const DIRECT_PROXY_URL = "direct://";
++
+ /**
+  * 代理测试结果
+  */
+@@ -27,7 +30,7 @@ export interface DetectedProxy {
+ /**
+  * 获取全局代理 URL
+  *
+- * @returns 代理 URL，null 表示未配置（直连）
++ * @returns 代理 URL；null 表示跟随系统代理；`DIRECT_PROXY_URL` 表示显式直连
+  */
+ export async function getGlobalProxyUrl(): Promise<string | null> {
+   return invoke<string | null>("get_global_proxy_url");
+@@ -36,8 +39,8 @@ export async function getGlobalProxyUrl(): Promise<string | null> {
+ /**
+  * 设置全局代理 URL
+  *
+- * @param url - 代理 URL（如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080）
+- *              空字符串表示清除代理（直连）
++ * @param url - 代理 URL（如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080）；
++ *              空字符串表示跟随系统代理；`DIRECT_PROXY_URL` 表示显式直连
+  */
+ export async function setGlobalProxyUrl(url: string): Promise<void> {
+   try {
+@@ -95,7 +98,7 @@ export interface IpReport {
+   locationError: DiagnosticError | null;
+ }
+ 
+-/** An empty URL follows CC Switch's system proxy behavior. */
++/** An empty URL follows the system proxy; `DIRECT_PROXY_URL` bypasses every proxy. */
+ export function diagnoseIp(url: string): Promise<IpReport> {
+   return invoke<IpReport>("diagnose_ip", { url });
+ }
 diff --git a/src/lib/api/sessions.ts b/src/lib/api/sessions.ts
 index 31d6597..e2576a2 100644
 --- a/src/lib/api/sessions.ts

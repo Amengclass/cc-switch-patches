@@ -88,7 +88,17 @@
     },
     "globalProxy": {
       "pricingAppLabel": "アプリ",
-      "pricingSave": "課金設定を保存"
+      "pricingSave": "課金設定を保存",
+      "mode": "外向き経路",
+      "modeSystem": "システムプロキシに従う",
+      "modeDirect": "直接接続",
+      "modeCustom": "カスタムプロキシ",
+      "hintSystem": "URL を空欄にするかこれを選択：プロキシを指定せず、システムプロキシ（Windows のプロキシ設定と HTTP_PROXY/HTTPS_PROXY/ALL_PROXY）に従います。",
+      "hintDirect": "すべてのリクエストをプロキシなしで直接送信します（システムプロキシも含む）。",
+      "hintCustom": "すべてのリクエストを下のプロキシ経由で送信します。ローカルルーティング有効時はアプリのリクエストもこのプロキシを使います。"
+    },
+    "ipDiagnostics": {
+      "directRoute": "保存されたグローバルプロキシは「直接接続」です：チェックはプロキシなしで実行されます。"
     },
     "configDirectoryOverride": "設定ディレクトリの上書き（詳細）",
     "claudeConfigDir": "Claude Code 設定ディレクトリ",

@@ -88,7 +88,17 @@
     },
     "globalProxy": {
       "pricingAppLabel": "應用程式",
-      "pricingSave": "儲存計費設定"
+      "pricingSave": "儲存計費設定",
+      "mode": "出站方式",
+      "modeSystem": "跟隨系統代理",
+      "modeDirect": "直連",
+      "modeCustom": "自訂代理",
+      "hintSystem": "不指定代理：跟隨系統代理（Windows 系統代理與 HTTP_PROXY/HTTPS_PROXY/ALL_PROXY 環境變數）。",
+      "hintDirect": "所有請求直連，不走任何代理，包括系統代理。",
+      "hintCustom": "所有請求都經過下面填寫的代理。開啟本地路由時，應用的請求也會經過此代理。"
+    },
+    "ipDiagnostics": {
+      "directRoute": "已儲存的全局代理為直連：檢測請求不走任何代理。"
     },
     "configDirectoryOverride": "設定目錄覆寫（進階）",
     "claudeConfigDir": "Claude Code 設定目錄",
