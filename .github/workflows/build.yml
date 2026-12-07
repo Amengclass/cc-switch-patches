@@ -24,6 +24,8 @@ on:
         type: string
   push:
     tags: ["*-Magic", "*-Magic.*", "*-magic", "magic-*"]
+    # release 分支：同一 ref 连续构建可命中 Rust 缓存（tag 每次都是新 ref，永远冷编译）
+    branches: ["release"]
 
 permissions:
   contents: write
@@ -40,16 +42,24 @@ jobs:
       matrix: ${{ steps.m.outputs.matrix }}
       version: ${{ steps.v.outputs.version }}
     steps:
+      # release 分支触发时没有 tag 名可解析，需要读 base.json
+      - uses: actions/checkout@v4
+
       - id: v
         shell: bash
         run: |
           set -euo pipefail
           V='${{ inputs.version }}'
           if [ -z "$V" ]; then
-            # 由 tag 触发：v3.20.3-Magic / v4.0.48-Magic.1 → v3.20.3 / v4.0.48
-            # （也兼容 magic-v3.20.3 旧写法）
-            REF='${{ github.ref_name }}'
-            V=$(printf '%s' "$REF" | sed -E 's/^magic-//; s/-[Mm]agic(\.[0-9]+)?$//')
+            if [ '${{ github.ref_type }}' = 'tag' ]; then
+              # 由 tag 触发：v3.20.3-Magic / v4.0.48-Magic.1 → v3.20.3 / v4.0.48
+              # （也兼容 magic-v3.20.3 旧写法）
+              REF='${{ github.ref_name }}'
+              V=$(printf '%s' "$REF" | sed -E 's/^magic-//; s/-[Mm]agic(\.[0-9]+)?$//')
+            else
+              # release 分支：版本跟 base.json 锁定的一致
+              V=$(jq -r '.base_tag // empty' base.json)
+            fi
           fi
           if [ -z "$V" ]; then echo "::error::解析不出官方版本号（ref=${{ github.ref_name }}）"; exit 1; fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
@@ -361,7 +371,7 @@ jobs:
     name: 发布 Release
     needs: [plan, prepare, build]
     # 手填 make_release，或推 tag 触发 —— 两种都出 Release
-    if: ${{ inputs.make_release || startsWith(github.ref, 'refs/tags/') }}
+    if: ${{ inputs.make_release || startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/release' }}
     runs-on: ubuntu-latest
     steps:
       # 需要 checkout：发布说明模板 .github/release-notes.md 在仓库里
@@ -390,6 +400,11 @@ jobs:
           if [[ '${{ github.ref }}' == refs/tags/* ]]; then
             # 推 tag 触发：直接用那个 tag（形如 v3.20.3-Magic）
             TAG='${{ github.ref_name }}'
+          elif [[ '${{ github.ref }}' == 'refs/heads/release' ]]; then
+            # release 分支：固定 tag，重复发版时强推移动；缓存可在同一分支复用
+            TAG="${VER}-Magic"
+            git tag -f "$TAG" "$SHA"
+            git push -f origin "refs/tags/$TAG"
           else
             # 手动触发：自己造一个 (版本 + 时间戳)，避免与已有 tag 撞
             TAG="${VER}-Magic-$(date +%Y%m%d-%H%M)"
@@ -418,3 +433,8 @@ jobs:
             gh release create "$TAG" all/* --repo "$REPO" \
               --title "$TITLE" --notes-file notes.md
           fi
+
+          # 清理分架构实验遗留的两个 macOS 包（现已恢复 universal）
+          for a in "CC-Switch-Magic-${VER}-macOS-arm64.dmg" "CC-Switch-Magic-${VER}-macOS-x64.dmg"; do
+            gh release delete-asset "$TAG" "$a" --yes 2>/dev/null || true
+          done

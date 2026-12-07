@@ -68,9 +68,17 @@ Official + our features   ← only this patched tree gets compiled
 Or push a tag to trigger it locally:
 
 ```bash
-git tag v4.0.48-Magic
-git push origin v4.0.48-Magic
+git tag v4.0.49-Magic
+git push origin v4.0.49-Magic
 ```
+
+> **Fast iteration**: pushing to the `release` branch also builds and publishes,
+> and reuses the Rust cache on that branch (first cold build ~20 min, later ones
+> ~3–5 min). It force-moves `v<upstream-version>-Magic` to that commit when done.
+>
+> ```bash
+> git push origin main:release
+> ```
 
 ### Option 2 — One command locally
 

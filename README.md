@@ -71,6 +71,14 @@ git tag v4.0.49-Magic
 git push origin v4.0.49-Magic
 ```
 
+> **快速迭代**：推到 `release` 分支也会构建并发版，且同一分支的 Rust 缓存可复用
+> （首次冷编译约 20 分钟，后续约 3–5 分钟）；完成后自动把 `v<官方版本>-Magic`
+> tag 指到该提交。
+>
+> ```bash
+> git push origin main:release
+> ```
+
 ### 方式二：本地一键
 
 ```powershell
