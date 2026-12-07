@@ -31,6 +31,8 @@ interface TargetBreadcrumbProps {
   onProbeHosts?: () => void;
   /** 下拉打开时刷新主机列表（在远程主机页禁用/删除后，下拉里立刻同步） */
   onRefreshServers?: () => void;
+  /** 容器下拉打开时：上次拉取失败（列表为空）则自动重试，避免只剩「宿主机」 */
+  onRefreshContainers?: () => void;
   /**
    * 只读「本机」态：该应用没有远程概念（如 Claude Code Desktop），
    * 仍然占位渲染成和选择器一样大小的分段胶囊，只是不可点、不弹下拉。
@@ -65,6 +67,7 @@ export function TargetBreadcrumb({
   hostsOnline,
   onProbeHosts,
   onRefreshServers,
+  onRefreshContainers,
   lockedLocal = false,
   onTargetChangeRequest,
 }: TargetBreadcrumbProps) {
@@ -91,7 +94,14 @@ export function TargetBreadcrumb({
     if (!open) setHostSearch("");
   };
   const handleContainerOpen = (open: boolean) => {
-    if (!open) setContainerSearch("");
+    if (!open) {
+      setContainerSearch("");
+      return;
+    }
+    // 上次拉取失败会留下空列表（只剩「宿主机」）；打开下拉时补一次重试
+    if (!containersLoading && containers.length === 0) {
+      onRefreshContainers?.();
+    }
   };
   const isLocal = !remoteTargetId;
   const activeHost = servers.find((s) => s.id === remoteTargetId) ?? null;
@@ -224,6 +234,13 @@ export function TargetBreadcrumb({
           if (open) {
             onRefreshServers?.();
             onProbeHosts?.();
+            if (
+              !isLocal &&
+              !containersLoading &&
+              containers.length === 0
+            ) {
+              onRefreshContainers?.();
+            }
           }
         }}
       >

@@ -141,6 +141,63 @@ fn config_is_subset_of_live(provider: &Value, live: &Value) -> bool {
     }
 }
 
+fn toml_is_subset_of(provider: &toml::Value, live: &toml::Value) -> bool {
+    match (provider, live) {
+        (toml::Value::Table(provider), toml::Value::Table(live)) => {
+            !provider.is_empty()
+                && provider
+                    .iter()
+                    .all(|(key, value)| live.get(key).is_some_and(|v| toml_is_subset_of(value, v)))
+        }
+        _ => provider == live,
+    }
+}
+
+/// Codex 行是 `{auth, config(TOML 文本)}`，live 的 config 是打补丁后的完整文件：
+/// 远端会保留 `[mcp_servers]` 等用户段、不写模型目录，auth 也可能被官方逻辑清空。
+/// 整份比较（或比 auth）必然误报「外部修改」；只比实际写入并拥有的部分：
+/// 选路、模型、以及卡片声明的 provider 表。
+fn codex_config_matches_live(provider: &Value, live: &Value) -> bool {
+    let card_text = provider
+        .get("config")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let live_text = live.get("config").and_then(Value::as_str).unwrap_or("");
+    let (Ok(card), Ok(live)) = (
+        card_text.parse::<toml::Value>(),
+        live_text.parse::<toml::Value>(),
+    ) else {
+        return false;
+    };
+    for key in ["model_provider", "model"] {
+        if let Some(value) = card.get(key) {
+            if live.get(key) != Some(value) {
+                return false;
+            }
+        }
+    }
+    if let Some(tables) = card.get("model_providers").and_then(|v| v.as_table()) {
+        let live_tables = live.get("model_providers").and_then(|v| v.as_table());
+        for (name, table) in tables {
+            let Some(live_table) = live_tables.and_then(|t| t.get(name)) else {
+                return false;
+            };
+            if !toml_is_subset_of(table, live_table) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// 卡片配置是否就是 live 当前生效的那份（按应用各自的写入语义比较）。
+fn provider_config_matches_live(app: &str, provider: &Value, live: &Value) -> bool {
+    match app {
+        "codex" => codex_config_matches_live(provider, live),
+        _ => config_is_subset_of_live(provider, live),
+    }
+}
+
 pub fn upsert_provider(providers: &mut Vec<Provider>, provider: Provider) -> bool {
     match providers.iter_mut().find(|p| p.id == provider.id) {
         Some(existing) => {
@@ -218,7 +275,8 @@ pub async fn sync_remote_live_into_ssot<F: FileOps>(
         // 注意 live 文件里混着 permissions / theme / statusLine 等与供应商无关的
         // 字段，不能整份比较：改成「卡片里写到的字段，live 都有且相等」。
         let matches_live = |p: &crate::provider::Provider| {
-            p.id != "default" && config_is_subset_of_live(&p.settings_config, &default.settings_config)
+            p.id != "default"
+                && provider_config_matches_live(app, &p.settings_config, &default.settings_config)
         };
         let existing_id = ssot
             .current_provider_id
@@ -319,16 +377,17 @@ pub async fn probe_remote_live_status<F: FileOps>(
         .current_provider_id
         .as_ref()
         .and_then(|id| ssot.providers.iter().find(|p| &p.id == id))
-        .filter(|p| config_is_subset_of_live(&p.settings_config, &live.settings_config))
+        .filter(|p| provider_config_matches_live(app, &p.settings_config, &live.settings_config))
         .or_else(|| {
-            ssot.providers
-                .iter()
-                .find(|p| p.id != "default" && config_is_subset_of_live(&p.settings_config, &live.settings_config))
+            ssot.providers.iter().find(|p| {
+                p.id != "default"
+                    && provider_config_matches_live(app, &p.settings_config, &live.settings_config)
+            })
         })
         .or_else(|| {
             ssot.providers
                 .iter()
-                .find(|p| config_is_subset_of_live(&p.settings_config, &live.settings_config))
+                .find(|p| provider_config_matches_live(app, &p.settings_config, &live.settings_config))
         });
     match matched {
         Some(provider) => Ok(RemoteLiveStatus {
@@ -1925,6 +1984,27 @@ mod tests {
             .await
             .expect("read");
         assert!(ssot.providers.is_empty());
+    }
+
+    #[test]
+    fn codex_live_match_ignores_user_sections_and_catalog() {
+        // 远端 live 是打补丁后的完整文件：保留 [mcp_servers]、不写模型目录、
+        // auth.json 也可能被官方逻辑清空。这些都不得判成「外部修改」。
+        let provider = json!({
+            "auth": { "OPENAI_API_KEY": "sk-test" },
+            "config": "model_provider = \"custom\"\nmodel = \"step-5-preview-free\"\nmodel_catalog_json = \"cc-switch-model-catalog.json\"\n[model_providers.custom]\nname = \"opencode_go\"\nbase_url = \"https://opencode.ai/zen/go/v1\"\nwire_api = \"responses\"\nrequires_openai_auth = true\n"
+        });
+        let live = json!({
+            "auth": { "OPENAI_API_KEY": "" },
+            "config": "model_provider = \"custom\"\nmodel = \"step-5-preview-free\"\n\n[model_providers.custom]\nname = \"opencode_go\"\nbase_url = \"https://opencode.ai/zen/go/v1\"\nwire_api = \"responses\"\nrequires_openai_auth = true\nexperimental_bearer_token = \"sk-test\"\n\n[mcp_servers]\n"
+        });
+        assert!(provider_config_matches_live("codex", &provider, &live));
+
+        let mut changed = live.clone();
+        changed["config"] = json!(
+            "model_provider = \"custom\"\nmodel = \"other-model\"\n[model_providers.custom]\nbase_url = \"https://opencode.ai/zen/go/v1\"\n"
+        );
+        assert!(!provider_config_matches_live("codex", &provider, &changed));
     }
 
     #[tokio::test]

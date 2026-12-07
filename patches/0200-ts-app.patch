@@ -1,5 +1,5 @@
 diff --git a/src/App.tsx b/src/App.tsx
-index 6158d7a..fcd1c9e 100644
+index 6158d7a..a0b7ff1 100644
 --- a/src/App.tsx
 +++ b/src/App.tsx
 @@ -61,6 +61,28 @@ import {
@@ -458,7 +458,7 @@ index 6158d7a..fcd1c9e 100644
              onRemoveFromConfig={
                appHas(activeApp, "additive")
                  ? (provider) => setConfirmAction({ provider, action: "remove" })
-@@ -1739,11 +1975,55 @@ function App() {
+@@ -1739,11 +1975,56 @@ function App() {
      );
    };
  
@@ -487,6 +487,7 @@ index 6158d7a..fcd1c9e 100644
 +        hostsOnline={remote.hostsOnline}
 +        onProbeHosts={() => void remote.probeHosts()}
 +        onRefreshServers={() => void remote.refreshServers()}
++        onRefreshContainers={() => void remote.refreshContainers()}
 +      />
 +    ) : remote.remoteFeatureEnabled ? (
 +      <TargetBreadcrumb
@@ -515,7 +516,7 @@ index 6158d7a..fcd1c9e 100644
          case "openclawConfig":
            return (
              <>
-@@ -1770,11 +2050,20 @@ function App() {
+@@ -1770,11 +2051,20 @@ function App() {
                  className="min-h-0 flex-1 overflow-y-auto scroll-stable"
                >
                  {openclawConfigTab === "env" ? (
@@ -539,7 +540,7 @@ index 6158d7a..fcd1c9e 100644
                  )}
                </div>
              </>
-@@ -1785,7 +2074,11 @@ function App() {
+@@ -1785,7 +2075,11 @@ function App() {
                id="main-content"
                className="min-h-0 flex-1 overflow-y-auto scroll-stable"
              >
@@ -552,7 +553,7 @@ index 6158d7a..fcd1c9e 100644
              </div>
            );
          default:
-@@ -1853,17 +2146,26 @@ function App() {
+@@ -1853,17 +2147,26 @@ function App() {
          );
        case "mcp":
          return (
@@ -580,7 +581,7 @@ index 6158d7a..fcd1c9e 100644
            />
          );
        case "plugins":
-@@ -1877,6 +2179,7 @@ function App() {
+@@ -1877,6 +2180,7 @@ function App() {
          return (
            <div id="main-content" className="flex min-h-0 flex-1 flex-col">
              <PromptPanel
@@ -588,7 +589,7 @@ index 6158d7a..fcd1c9e 100644
                appId={promptsApp}
                apps={APP_IDS_WITH.prompts.filter(
                  (app) =>
-@@ -1886,6 +2189,8 @@ function App() {
+@@ -1886,6 +2190,8 @@ function App() {
                )}
                onAppChange={setPromptsApp}
                onNavigationBlockedChange={setPromptNavigationBusy}
@@ -597,7 +598,7 @@ index 6158d7a..fcd1c9e 100644
              />
            </div>
          );
-@@ -1893,12 +2198,23 @@ function App() {
+@@ -1893,12 +2199,23 @@ function App() {
          // 页头（含 ⋯ 菜单）由会话页自己画：菜单里的操作都在页面状态里
          return (
            <SessionManagerPage
@@ -622,7 +623,7 @@ index 6158d7a..fcd1c9e 100644
        case "apps":
          return <AppsPage />;
        default:
-@@ -1915,6 +2231,17 @@ function App() {
+@@ -1915,6 +2232,17 @@ function App() {
            onImportSuccess={handleImportSuccess}
            onOpenApps={() => setCurrentView("apps")}
            onOpenApp={selectApp}
@@ -640,7 +641,7 @@ index 6158d7a..fcd1c9e 100644
          />
        );
      }
-@@ -1925,6 +2252,9 @@ function App() {
+@@ -1925,6 +2253,9 @@ function App() {
      <WindowControlsContext.Provider
        value={useAppWindowControls ? <WindowControls /> : null}
      >
@@ -650,7 +651,7 @@ index 6158d7a..fcd1c9e 100644
        <div className="flex h-screen overflow-hidden bg-app text-fg-1 selection:bg-action/25">
          <Sidebar
            activeApp={activeApp}
-@@ -1938,6 +2268,7 @@ function App() {
+@@ -1938,6 +2269,7 @@ function App() {
              setSettingsSection(section);
            }}
            onExitSettings={exitSettings}
@@ -658,7 +659,7 @@ index 6158d7a..fcd1c9e 100644
            appsUpdateAvailable={
              checkToolUpdatesOnStartup && toolUpdatesAvailable
            }
-@@ -1987,6 +2318,26 @@ function App() {
+@@ -1987,6 +2319,26 @@ function App() {
          </main>
        </div>
  
@@ -685,7 +686,7 @@ index 6158d7a..fcd1c9e 100644
        <Suspense fallback={null}>
          {(isAddOpen || hasOpenedAdd) && (
            <AddProviderDialog
-@@ -1995,6 +2346,8 @@ function App() {
+@@ -1995,6 +2347,8 @@ function App() {
              appId={activeApp}
              onSubmit={addProvider}
              modeView={formModeView}
@@ -694,7 +695,7 @@ index 6158d7a..fcd1c9e 100644
            />
          )}
  
-@@ -2004,6 +2357,9 @@ function App() {
+@@ -2004,6 +2358,9 @@ function App() {
            onSubmit={handleEditProvider}
            isProxyTakeover={isCurrentAppTakeoverActive}
            currentProviderId={currentProviderId}
@@ -704,7 +705,7 @@ index 6158d7a..fcd1c9e 100644
          />
  
          {effectiveUsageProvider && (
-@@ -2025,6 +2381,14 @@ function App() {
+@@ -2025,6 +2382,14 @@ function App() {
        <OpenTerminalDialog
          provider={terminalProvider}
          appId={activeApp}
@@ -719,7 +720,7 @@ index 6158d7a..fcd1c9e 100644
          onClose={() => setTerminalProvider(null)}
        />
  
-@@ -2095,6 +2459,8 @@ function App() {
+@@ -2095,6 +2460,8 @@ function App() {
        />
        <NewLayoutDialog />
        <WhatsNewNotice />

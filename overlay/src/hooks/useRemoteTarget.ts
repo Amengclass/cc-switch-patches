@@ -54,6 +54,7 @@ export interface RemoteTargetBundle {
   containers: string[];
   setContainers: React.Dispatch<React.SetStateAction<string[]>>;
   containersLoading: boolean;
+  refreshContainers: () => Promise<void>;
   remoteContainerId: string;
   setRemoteContainerId: React.Dispatch<React.SetStateAction<string>>;
   hostsOnline: Record<string, boolean>;
@@ -350,6 +351,23 @@ export function useRemoteTarget({
     };
   }, [remoteTargetId, targetKnownOffline]);
 
+  /** 用户主动重拉容器列表（下拉打开且列表为空时由选择器触发）。 */
+  const refreshContainers = useCallback(async () => {
+    if (!remoteTargetId) return;
+    setContainersLoading(true);
+    try {
+      const list = await listDockerContainers(remoteTargetId);
+      setContainers(list);
+      setRemoteContainerId((prev) =>
+        prev && !list.includes(prev) ? "" : prev,
+      );
+    } catch {
+      setContainers([]);
+    } finally {
+      setContainersLoading(false);
+    }
+  }, [remoteTargetId]);
+
   const activeRemoteHost = servers.find((s) => s.id === remoteTargetId) ?? null;
   // 当前目标（本机/服务器）的 Claude Code 安装状态
   const currentInstalled = remoteTargetId ? remoteInstalled : localInstalled;
@@ -412,6 +430,7 @@ export function useRemoteTarget({
     containers,
     setContainers,
     containersLoading,
+    refreshContainers,
     remoteContainerId,
     setRemoteContainerId,
     hostsOnline,

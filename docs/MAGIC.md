@@ -59,6 +59,9 @@
   带 `base_url · model` 摘要和两个动作——「重新应用当前卡」（把当前卡重写回 live）、「导入为新卡片」（显式建卡）。
 - **路由托管**：live 是 `PROXY_MANAGED` 占位时显示中性提示，不参与卡片逻辑。
 - **开关**：设置 → 「检测远端配置漂移」控制是否做这次探测；关闭可省一次远端读。
+- **比较口径**：Claude 用「卡片投影 ⊆ live」；Codex 的 live 是打补丁后的完整 TOML，
+  只比 `model_provider` / `model` / 卡片声明的 `[model_providers.*]` 表，
+  忽略 `[mcp_servers]` 等用户段和会被官方清空的 auth。
 - **为什么不做镜像卡**：卡片是可切换的选项，观测是状态；混在一起会出现「两个当前 / 删了又回来 / 切换后旧卡残留」，
   且 live 里混着 `permissions/theme/statusLine` 等无关字段，只能做子集比较，天然不精确。
 
