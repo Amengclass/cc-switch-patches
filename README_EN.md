@@ -73,7 +73,7 @@ git push origin v4.0.49-Magic
 ```
 
 > **Fast iteration**: pushing to the `release` branch also builds and publishes,
-> and reuses the Rust cache on that branch (first cold build ~20 min, later ones
+> and reuses the Rust cache on that branch (first cold build ~30 min (runner-load dependent), later ones
 > ~3–5 min). It force-moves `v<upstream-version>-Magic` to that commit when done.
 >
 > ```bash
