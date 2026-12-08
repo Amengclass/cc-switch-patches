@@ -463,18 +463,33 @@ fn ensure_preview_strip(app: &tauri::AppHandle) {
     })
     .build()
     {
-        // 停在屏幕外，不显示
+        // 停在屏幕外并保持「已显示」：WebView2 对隐藏窗口会停止合成，
+        // 下次 show 到屏幕上时首帧之前会是一整块黑（用户实测：胶囊偶发纯黑，
+        // 光标移进去触发展开/再收起才恢复）。常驻屏幕外可让它一直有可用的绘制表面。
         let _ = strip.set_position(tauri::PhysicalPosition::new(-10000, -10000));
-        log::info!("[Floating] strip 窗口已预创建");
+        let _ = strip.show();
+        log::info!("[Floating] strip 窗口已预创建（屏幕外常驻）");
     }
 }
 
 /// WebView2 在窗口 show 后可能把窄窗口撑成内容默认宽度（"刚拖上去一瞬很大"），
-/// 延迟强制设回尺寸（位置由调用方持续维护，这里不动，避免拖拽预览跳变）
+/// 延迟强制设回尺寸（位置由调用方持续维护，这里不动，避免拖拽预览跳变）。
+///
+/// 另外做一次 1px 的尺寸微调再改回：strip 窗口长期停在屏幕外时，WebView2 的
+/// 合成表面可能停在旧帧，直接显示到屏幕上会先出现一整块黑（用户实测：胶囊偶发
+/// 纯黑，光标移进去触发展开/再收起才恢复）。真实的尺寸变化会强制它重新布局并绘制。
 fn stabilize_strip_window(app: &tauri::AppHandle, w: f64, h: f64) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(180)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+        if let Some(strip) = app.get_webview_window(STRIP_LABEL) {
+            let _ = strip.set_size(tauri::LogicalSize::new(w, h + 1.0));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        if let Some(strip) = app.get_webview_window(STRIP_LABEL) {
+            let _ = strip.set_size(tauri::LogicalSize::new(w, h));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(140)).await;
         if let Some(strip) = app.get_webview_window(STRIP_LABEL) {
             let _ = strip.set_size(tauri::LogicalSize::new(w, h));
         }
@@ -514,8 +529,8 @@ fn show_preview_strip(app: &tauri::AppHandle, ball: &WebviewWindow, edge: Collap
 /// 隐藏拖拽预览 strip（移到屏幕外 + hide，不销毁，保留复用）
 fn hide_preview_strip(app: &tauri::AppHandle) {
     if let Some(strip) = app.get_webview_window(STRIP_LABEL) {
+        // 只挪到屏幕外，不 hide：hide 后 WebView2 会停止合成，下次显示可能先黑一帧。
         let _ = strip.set_position(tauri::PhysicalPosition::new(-10000, -10000));
-        let _ = strip.hide();
     }
     // 恢复悬浮球透明度（eval 注入的预览半透明）
     if let Some(ball) = app.get_webview_window(BALL_LABEL) {
@@ -1127,10 +1142,9 @@ pub(crate) fn expand_ball(app: &tauri::AppHandle) {
 
     // 1. 获取胶囊当前位置（物理像素）作为展开方向基准
     let strip_pos = app.get_webview_window(STRIP_LABEL).and_then(|s| s.outer_position().ok());
-    // 2. 隐藏色条窗口（不销毁，保留复用）
+    // 2. 色条窗口挪到屏幕外（不 hide、不销毁，保留复用与已绘制的表面）
     if let Some(strip) = app.get_webview_window(STRIP_LABEL) {
         let _ = strip.set_position(tauri::PhysicalPosition::new(-10000, -10000));
-        let _ = strip.hide();
     }
 
     // 3. 平滑滑入动画：起点在屏幕外（吸附方向对侧），终点贴吸附边缘（球整体露出）
