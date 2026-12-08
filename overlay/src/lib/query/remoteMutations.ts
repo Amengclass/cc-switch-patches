@@ -127,13 +127,25 @@ export const useSwitchRemoteProviderMutation = (
           vars.app,
         ],
         (prev) => {
-          if (!prev?.providers.default) return prev;
+          if (!prev) return prev;
           const providers = { ...prev.providers };
           delete providers.default;
+          const providerId = report.currentProviderId ?? vars.providerId;
           return {
             ...prev,
             providers,
-            currentProviderId: report.currentProviderId ?? vars.providerId,
+            currentProviderId: providerId,
+            // 切换刚写成功：live 必然就是这张卡。旧 liveStatus 是切换前的快照，
+            // 留着会让「远端配置已被外部修改」横幅在 refetch 回来前继续挂着。
+            liveStatus: prev.liveStatus
+              ? {
+                  state: "managed",
+                  providerId,
+                  baseUrl: null,
+                  model: null,
+                  liveConfig: null,
+                }
+              : prev.liveStatus,
           };
         },
       );

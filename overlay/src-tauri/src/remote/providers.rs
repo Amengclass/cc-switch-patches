@@ -132,13 +132,26 @@ pub async fn update_remote_provider_meta<F: FileOps>(
 fn config_is_subset_of_live(provider: &Value, live: &Value) -> bool {
     match (provider, live) {
         (Value::Object(provider), Value::Object(live)) => {
-            !provider.is_empty()
-                && provider
-                    .iter()
-                    .all(|(key, value)| live.get(key).is_some_and(|v| config_is_subset_of_live(value, v)))
+            !provider.is_empty() && object_is_subset_of(provider, live)
         }
         _ => provider == live,
     }
+}
+
+/// 递归比较对象子集；空对象表示「没有额外要求」，不算不匹配。
+///
+/// Gemini 的卡片常带 `"config": {}`（用户在卡片里没配 settings.json 段），
+/// 原来的实现在这里因为 `!is_empty()` 直接判 false，于是切完卡片就误报漂移。
+fn object_is_subset_of(
+    provider: &serde_json::Map<String, Value>,
+    live: &serde_json::Map<String, Value>,
+) -> bool {
+    provider.iter().all(|(key, value)| {
+        live.get(key).is_some_and(|live_value| match (value, live_value) {
+            (Value::Object(provider), Value::Object(live)) => object_is_subset_of(provider, live),
+            _ => value == live_value,
+        })
+    })
 }
 
 fn toml_is_subset_of(provider: &toml::Value, live: &toml::Value) -> bool {
@@ -190,9 +203,62 @@ fn codex_config_matches_live(provider: &Value, live: &Value) -> bool {
     true
 }
 
+/// Claude 行是完整 `settings_config`，但远端写入走官方投影：只有「关键字段」和
+/// 「供应商独有字段」会被写进 live，`permissions` / `theme` / `statusLine` 等归用户
+/// 和客户端。整份比较会把卡片里这些不会被写出去的键当成差异，切完卡片立刻误报漂移。
+fn claude_config_matches_live(provider: &Value, live: &Value) -> bool {
+    use crate::live::project::claude::ClaudeProjection;
+
+    let projection = ClaudeProjection::of(provider);
+    if projection.top.is_empty() && projection.env.is_empty() && projection.exclusive.is_empty() {
+        return config_is_subset_of_live(provider, live);
+    }
+    if projection
+        .top
+        .iter()
+        .any(|(key, value)| live.get(key) != Some(value))
+    {
+        return false;
+    }
+    let live_env = live.get("env").and_then(Value::as_object);
+    projection
+        .env
+        .iter()
+        .chain(&projection.exclusive)
+        .all(|(key, value)| live_env.and_then(|env| env.get(key)) == Some(value))
+}
+
+/// 把 live 收敛成「供应商拥有的那部分」再导入成卡片。
+///
+/// 直接拿整份 `settings.json` 建卡，会把用户的 `permissions` / `theme` /
+/// `statusLine` 一起固化进卡片；下次切换时这些键不会被写出去，又会制造新的漂移。
+fn provider_config_for_import(app: &str, live: &Value) -> Value {
+    match app {
+        "claude" => {
+            use crate::live::project::claude::ClaudeProjection;
+
+            let projection = ClaudeProjection::of(live);
+            let mut out = serde_json::Map::new();
+            for (key, value) in projection.top {
+                out.insert(key, value);
+            }
+            let mut env = serde_json::Map::new();
+            for (key, value) in projection.env.into_iter().chain(projection.exclusive) {
+                env.insert(key, value);
+            }
+            if !env.is_empty() {
+                out.insert("env".to_string(), Value::Object(env));
+            }
+            Value::Object(out)
+        }
+        _ => live.clone(),
+    }
+}
+
 /// 卡片配置是否就是 live 当前生效的那份（按应用各自的写入语义比较）。
 fn provider_config_matches_live(app: &str, provider: &Value, live: &Value) -> bool {
     match app {
+        "claude" => claude_config_matches_live(provider, live),
         "codex" => codex_config_matches_live(provider, live),
         _ => config_is_subset_of_live(provider, live),
     }
@@ -402,7 +468,7 @@ pub async fn probe_remote_live_status<F: FileOps>(
             provider_id: None,
             base_url,
             model,
-            live_config: Some(live.settings_config),
+            live_config: Some(provider_config_for_import(app, &live.settings_config)),
         }),
     }
 }
@@ -2029,5 +2095,81 @@ mod tests {
             .expect("ids");
         assert!(ids.contains(&"m1".to_string()));
         assert!(ids.contains(&"m2".to_string()));
+    }
+
+    #[test]
+    fn claude_drift_ignores_fields_the_writer_does_not_own() {
+        let live = json!({
+            "env": {
+                "ANTHROPIC_BASE_URL": "https://api.moonshot.cn/anthropic",
+                "ANTHROPIC_AUTH_TOKEN": "",
+                "ANTHROPIC_MODEL": "kimi-k2.7-code",
+                "ENABLE_TOOL_SEARCH": "true",
+                "IS_SANDBOX": "1"
+            },
+            "permissions": { "defaultMode": "bypassPermissions" },
+            "theme": "dark-ansi"
+        });
+        // 卡片里带着不会被投影写出去的键：permissions / statusLine / 用户 env
+        let card = json!({
+            "env": {
+                "ANTHROPIC_BASE_URL": "https://api.moonshot.cn/anthropic",
+                "ANTHROPIC_AUTH_TOKEN": "",
+                "ANTHROPIC_MODEL": "kimi-k2.7-code",
+                "ENABLE_TOOL_SEARCH": "true"
+            },
+            "permissions": { "defaultMode": "acceptEdits" },
+            "statusLine": { "type": "command", "command": "x" }
+        });
+        assert!(provider_config_matches_live("claude", &card, &live));
+
+        // 关键字段被改过才算漂移
+        let mut changed = card.clone();
+        changed["env"]["ANTHROPIC_BASE_URL"] = json!("https://example.com");
+        assert!(!provider_config_matches_live("claude", &changed, &live));
+    }
+
+    #[test]
+    fn nested_empty_objects_do_not_break_subset_match() {
+        // Gemini 卡片常见的 `"config": {}`：空对象表示没有额外要求
+        let live = json!({
+            "env": { "GEMINI_API_KEY": "k" },
+            "config": { "security": { "auth": { "selectedType": "gemini-api-key" } } }
+        });
+        let card = json!({ "env": { "GEMINI_API_KEY": "k" }, "config": {} });
+        assert!(provider_config_matches_live("gemini", &card, &live));
+
+        // 根对象为空仍然不能匹配任何 live
+        assert!(!provider_config_matches_live("gemini", &json!({}), &live));
+    }
+
+    #[test]
+    fn claude_import_keeps_only_provider_owned_fields() {
+        let live = json!({
+            "env": {
+                "ANTHROPIC_BASE_URL": "https://api.moonshot.cn/anthropic",
+                "ANTHROPIC_AUTH_TOKEN": "token",
+                "ENABLE_TOOL_SEARCH": "true",
+                "IS_SANDBOX": "1"
+            },
+            "permissions": { "defaultMode": "bypassPermissions" },
+            "theme": "dark-ansi",
+            "statusLine": { "type": "command", "command": "x" }
+        });
+        let imported = provider_config_for_import("claude", &live);
+        assert_eq!(
+            imported.pointer("/env/ANTHROPIC_BASE_URL").and_then(Value::as_str),
+            Some("https://api.moonshot.cn/anthropic")
+        );
+        // 独有字段仍属于供应商，导入时保留
+        assert_eq!(
+            imported.pointer("/env/ENABLE_TOOL_SEARCH").and_then(Value::as_str),
+            Some("true")
+        );
+        // 用户键不进入卡片
+        assert!(imported.pointer("/env/IS_SANDBOX").is_none());
+        assert!(imported.get("permissions").is_none());
+        assert!(imported.get("theme").is_none());
+        assert!(imported.get("statusLine").is_none());
     }
 }
