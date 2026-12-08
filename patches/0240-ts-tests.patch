@@ -1,8 +1,8 @@
 diff --git a/tests/components/AppsPage.test.tsx b/tests/components/AppsPage.test.tsx
-index 492e9bc..372317e 100644
+index e97d74dc..abb1c803 100644
 --- a/tests/components/AppsPage.test.tsx
 +++ b/tests/components/AppsPage.test.tsx
-@@ -623,7 +623,9 @@ describe("AppsPage layout, grouping and diagnostics", () => {
+@@ -655,7 +655,9 @@ describe("AppsPage layout, grouping and diagnostics", () => {
  });
  
  describe("AppsPage visibility column", () => {
@@ -13,7 +13,7 @@ index 492e9bc..372317e 100644
      vi.resetModules();
      await renderApps();
      const switches = screen.getAllByRole("switch", {
-@@ -632,7 +634,7 @@ describe("AppsPage visibility column", () => {
+@@ -664,7 +666,7 @@ describe("AppsPage visibility column", () => {
      expect(switches.length).toBeGreaterThan(0);
      for (const element of switches) {
        expect(element).toHaveAttribute("data-size", "sm");
@@ -23,7 +23,7 @@ index 492e9bc..372317e 100644
    });
  
 diff --git a/tests/components/DailyMemoryPanel.test.tsx b/tests/components/DailyMemoryPanel.test.tsx
-index 78d14ef..5af84bf 100644
+index 78d14ef6..5af84bf4 100644
 --- a/tests/components/DailyMemoryPanel.test.tsx
 +++ b/tests/components/DailyMemoryPanel.test.tsx
 @@ -3,13 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,7 +47,7 @@ index 78d14ef..5af84bf 100644
    default: ({ value }: { value: string }) => (
      <textarea aria-label="Content" readOnly value={value} />
 diff --git a/tests/components/ProviderList.test.tsx b/tests/components/ProviderList.test.tsx
-index 8448fb4..1aab543 100644
+index 8448fb40..1aab5439 100644
 --- a/tests/components/ProviderList.test.tsx
 +++ b/tests/components/ProviderList.test.tsx
 @@ -363,6 +363,8 @@ describe("ProviderList Component", () => {
@@ -60,7 +60,7 @@ index 8448fb4..1aab543 100644
    });
  
 diff --git a/tests/components/WorkspaceFileEditor.test.tsx b/tests/components/WorkspaceFileEditor.test.tsx
-index 7c50aa8..e8652d9 100644
+index 7c50aa83..e8652d99 100644
 --- a/tests/components/WorkspaceFileEditor.test.tsx
 +++ b/tests/components/WorkspaceFileEditor.test.tsx
 @@ -3,9 +3,11 @@ import { describe, expect, it, vi } from "vitest";
@@ -79,7 +79,7 @@ index 7c50aa8..e8652d9 100644
    default: ({ value }: { value: string }) => (
      <textarea aria-label="Content" readOnly value={value} />
 diff --git a/tests/hooks/useDragSort.test.tsx b/tests/hooks/useDragSort.test.tsx
-index 8cfff04..0b18268 100644
+index 8cfff040..0b182680 100644
 --- a/tests/hooks/useDragSort.test.tsx
 +++ b/tests/hooks/useDragSort.test.tsx
 @@ -170,6 +170,64 @@ describe("useDragSort", () => {
@@ -148,7 +148,7 @@ index 8cfff04..0b18268 100644
      const { wrapper } = createWrapper();
  
 diff --git a/tests/integration/App.test.tsx b/tests/integration/App.test.tsx
-index f567c96..14596c7 100644
+index f567c96c..14596c72 100644
 --- a/tests/integration/App.test.tsx
 +++ b/tests/integration/App.test.tsx
 @@ -36,6 +36,8 @@ const windowMocks = vi.hoisted(() => ({
@@ -161,7 +161,7 @@ index f567c96..14596c7 100644
  
  vi.mock("@/lib/platform", async (importOriginal) => ({
 diff --git a/tests/lib/registeredCommands.test.ts b/tests/lib/registeredCommands.test.ts
-index 004f0ae..62349ea 100644
+index 004f0ae5..62349ea6 100644
 --- a/tests/lib/registeredCommands.test.ts
 +++ b/tests/lib/registeredCommands.test.ts
 @@ -156,6 +156,28 @@ function commandStrings(files: ts.SourceFile[]) {
@@ -205,7 +205,7 @@ index 004f0ae..62349ea 100644
      ).toEqual([]);
    });
 diff --git a/tests/msw/handlers.ts b/tests/msw/handlers.ts
-index 269f445..4075ecc 100644
+index 700061fe..53c9be1f 100644
 --- a/tests/msw/handlers.ts
 +++ b/tests/msw/handlers.ts
 @@ -55,6 +55,18 @@ export const handlers = [

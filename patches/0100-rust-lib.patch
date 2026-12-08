@@ -1,8 +1,8 @@
 diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
-index ccc341d..d2937e0 100644
+index 3fdeeeb0..c89984c7 100644
 --- a/src-tauri/src/lib.rs
 +++ b/src-tauri/src/lib.rs
-@@ -23,6 +23,8 @@ mod dsh_config;
+@@ -24,6 +24,8 @@ mod dsh_config;
  mod error;
  #[cfg(test)]
  mod frontend_parity_tests;
@@ -11,7 +11,7 @@ index ccc341d..d2937e0 100644
  mod gemini_config;
  mod gemini_mcp;
  mod grok_auth;
-@@ -43,6 +45,7 @@ mod linux_window_geometry;
+@@ -44,6 +46,7 @@ mod linux_window_geometry;
  pub mod live;
  #[cfg(target_os = "macos")]
  mod macos_tray_window;
@@ -19,7 +19,7 @@ index ccc341d..d2937e0 100644
  mod mcode_config;
  mod mcp;
  pub mod mode;
-@@ -60,6 +63,7 @@ mod proxy;
+@@ -61,6 +64,7 @@ mod proxy;
  mod qoder_accounts;
  pub mod qoder_config;
  pub mod qoder_models;
@@ -27,7 +27,7 @@ index ccc341d..d2937e0 100644
  mod services;
  mod session_manager;
  mod settings;
-@@ -547,7 +551,7 @@ pub fn run() {
+@@ -548,7 +552,7 @@ pub fn run() {
  
      let window_state = tauri_plugin_window_state::Builder::default()
          .with_state_flags(window_state_flags())
@@ -36,7 +36,7 @@ index ccc341d..d2937e0 100644
      #[cfg(target_os = "linux")]
      let window_state = window_state.skip_initial_state("main");
  
-@@ -560,6 +564,8 @@ pub fn run() {
+@@ -561,6 +565,8 @@ pub fn run() {
              if window.label() == tray_panel::PANEL_LABEL {
                  return;
              }
@@ -45,7 +45,7 @@ index ccc341d..d2937e0 100644
              if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                  log::info!("收到窗口关闭请求: label={}", window.label());
                  // 数据库版本过新的恢复模式下没有托盘可唤回，关闭即退出，避免应用隐身后台
-@@ -1594,6 +1600,13 @@ pub fn run() {
+@@ -1595,6 +1601,13 @@ pub fn run() {
                  }
              }
  
@@ -59,7 +59,7 @@ index ccc341d..d2937e0 100644
  
              Ok(())
          })
-@@ -2012,6 +2025,122 @@ pub fn run() {
+@@ -2015,6 +2028,122 @@ pub fn run() {
              commands::delete_daily_memory_file,
              commands::search_daily_memory_files,
              commands::open_workspace_directory,
@@ -182,7 +182,7 @@ index ccc341d..d2937e0 100644
          ]);
  
      let app = builder
-@@ -2062,6 +2191,8 @@ pub fn run() {
+@@ -2065,6 +2194,8 @@ pub fn run() {
              let app_handle = app_handle.clone();
              tauri::async_runtime::spawn(async move {
                  save_window_state_before_exit(&app_handle);

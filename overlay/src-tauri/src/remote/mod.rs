@@ -13,6 +13,7 @@
 // live::patch / mode::controller）或我们自带的转换器。
 //
 pub mod agy;
+pub mod claude_meta;
 pub mod codebuddy;
 pub mod codex;
 pub mod copilot;

@@ -1,5 +1,5 @@
 diff --git a/src-tauri/src/database/dao/mcp.rs b/src-tauri/src/database/dao/mcp.rs
-index d0e8275..a9257b0 100644
+index d0e82756..a9257b01 100644
 --- a/src-tauri/src/database/dao/mcp.rs
 +++ b/src-tauri/src/database/dao/mcp.rs
 @@ -10,8 +10,7 @@ use indexmap::IndexMap;
@@ -21,7 +21,7 @@ index d0e8275..a9257b0 100644
              description,
              homepage,
 diff --git a/src-tauri/src/database/dao/mod.rs b/src-tauri/src/database/dao/mod.rs
-index 17ead5e..c9d1001 100644
+index 17ead5ed..c9d1001f 100644
 --- a/src-tauri/src/database/dao/mod.rs
 +++ b/src-tauri/src/database/dao/mod.rs
 @@ -10,6 +10,8 @@ pub mod prompts;
@@ -34,7 +34,7 @@ index 17ead5e..c9d1001 100644
  pub mod skills;
  pub mod stream_check;
 diff --git a/src-tauri/src/database/dao/skills.rs b/src-tauri/src/database/dao/skills.rs
-index 69110e6..94bfc8c 100644
+index 69110e65..94bfc8c5 100644
 --- a/src-tauri/src/database/dao/skills.rs
 +++ b/src-tauri/src/database/dao/skills.rs
 @@ -47,6 +47,7 @@ fn row_to_installed_skill(row: &rusqlite::Row<'_>) -> rusqlite::Result<Installed
@@ -46,7 +46,7 @@ index 69110e6..94bfc8c 100644
          installed_at: row.get(14)?,
          content_hash: row.get(15)?,
 diff --git a/src-tauri/src/database/schema.rs b/src-tauri/src/database/schema.rs
-index 414b83b..ace6c99 100644
+index 414b83be..ace6c993 100644
 --- a/src-tauri/src/database/schema.rs
 +++ b/src-tauri/src/database/schema.rs
 @@ -109,12 +109,23 @@ impl Database {

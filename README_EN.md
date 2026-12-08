@@ -68,8 +68,8 @@ Official + our features   ← only this patched tree gets compiled
 Or push a tag to trigger it locally:
 
 ```bash
-git tag v4.0.49-Magic
-git push origin v4.0.49-Magic
+git tag v4.0.50-Magic
+git push origin v4.0.50-Magic
 ```
 
 > **Fast iteration**: pushing to the `release` branch also builds and publishes,

@@ -1,5 +1,5 @@
 diff --git a/src-tauri/tests/integration/import_export_sync.rs b/src-tauri/tests/integration/import_export_sync.rs
-index 26166e7..c8d9a93 100644
+index 26166e76..c8d9a93d 100644
 --- a/src-tauri/tests/integration/import_export_sync.rs
 +++ b/src-tauri/tests/integration/import_export_sync.rs
 @@ -316,6 +316,7 @@ command = "echo"
@@ -19,7 +19,7 @@ index 26166e7..c8d9a93 100644
              description: None,
              homepage: None,
 diff --git a/src-tauri/tests/integration/mcp_commands.rs b/src-tauri/tests/integration/mcp_commands.rs
-index de33717..5fe2edb 100644
+index de337172..5fe2edb8 100644
 --- a/src-tauri/tests/integration/mcp_commands.rs
 +++ b/src-tauri/tests/integration/mcp_commands.rs
 @@ -884,6 +884,7 @@ command = "echo"
@@ -119,7 +119,7 @@ index de33717..5fe2edb 100644
              description: None,
              homepage: None,
 diff --git a/src-tauri/tests/integration/provider_commands.rs b/src-tauri/tests/integration/provider_commands.rs
-index 18695e0..08cc6f7 100644
+index e5876e4a..ad3f1fb6 100644
 --- a/src-tauri/tests/integration/provider_commands.rs
 +++ b/src-tauri/tests/integration/provider_commands.rs
 @@ -805,6 +805,7 @@ command = "say"
@@ -131,7 +131,7 @@ index 18695e0..08cc6f7 100644
              description: None,
              homepage: None,
 diff --git a/src-tauri/tests/integration/provider_service.rs b/src-tauri/tests/integration/provider_service.rs
-index fe548eb..5980b6e 100644
+index fe548ebc..5980b6e1 100644
 --- a/src-tauri/tests/integration/provider_service.rs
 +++ b/src-tauri/tests/integration/provider_service.rs
 @@ -1686,6 +1686,7 @@ fn switch_codex_ignores_a_broken_claude_json() {

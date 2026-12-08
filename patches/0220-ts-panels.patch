@@ -1,5 +1,5 @@
 diff --git a/src/components/UsageFooter.tsx b/src/components/UsageFooter.tsx
-index 3c7b377..c403ee8 100644
+index 3c7b3775..c403ee8f 100644
 --- a/src/components/UsageFooter.tsx
 +++ b/src/components/UsageFooter.tsx
 @@ -26,6 +26,9 @@ interface UsageFooterProps {
@@ -32,7 +32,7 @@ index 3c7b377..c403ee8 100644
    const refresh = () => refetch();
  
 diff --git a/src/components/common/FullScreenPanel.tsx b/src/components/common/FullScreenPanel.tsx
-index 87bd660..bb83c88 100644
+index 87bd660e..bb83c88b 100644
 --- a/src/components/common/FullScreenPanel.tsx
 +++ b/src/components/common/FullScreenPanel.tsx
 @@ -22,8 +22,12 @@ interface FullScreenPanelProps {
@@ -102,7 +102,7 @@ index 87bd660..bb83c88 100644
            className={cn(
              "inset-0 z-[60] flex flex-col bg-app",
 diff --git a/src/components/hermes/HermesMemoryPanel.tsx b/src/components/hermes/HermesMemoryPanel.tsx
-index 05d4e82..5d8f1bd 100644
+index 05d4e82c..5d8f1bdb 100644
 --- a/src/components/hermes/HermesMemoryPanel.tsx
 +++ b/src/components/hermes/HermesMemoryPanel.tsx
 @@ -1,4 +1,4 @@
@@ -244,7 +244,7 @@ index 05d4e82..5d8f1bd 100644
          </div>
        ))}
 diff --git a/src/components/mcp/McpFormModal.tsx b/src/components/mcp/McpFormModal.tsx
-index 698faa7..57fce12 100644
+index 698faa7f..57fce12d 100644
 --- a/src/components/mcp/McpFormModal.tsx
 +++ b/src/components/mcp/McpFormModal.tsx
 @@ -86,6 +86,9 @@ interface McpFormModalProps {
@@ -271,7 +271,7 @@ index 698faa7..57fce12 100644
    const existingIds = useMemo(
      () => Object.keys(existingServers),
 diff --git a/src/components/mcp/UnifiedMcpPanel.tsx b/src/components/mcp/UnifiedMcpPanel.tsx
-index 0987e6b..1960935 100644
+index 0987e6b8..19609356 100644
 --- a/src/components/mcp/UnifiedMcpPanel.tsx
 +++ b/src/components/mcp/UnifiedMcpPanel.tsx
 @@ -147,6 +147,9 @@ const failKey = (id: string, app: AppIdWith<"mcp">) => `${id}\u0000${app}`;
@@ -335,7 +335,7 @@ index 0987e6b..1960935 100644
        )}
  
 diff --git a/src/components/openclaw/AgentsDefaultsPanel.tsx b/src/components/openclaw/AgentsDefaultsPanel.tsx
-index 3423b1a..34801c5 100644
+index 3423b1a4..34801c57 100644
 --- a/src/components/openclaw/AgentsDefaultsPanel.tsx
 +++ b/src/components/openclaw/AgentsDefaultsPanel.tsx
 @@ -5,6 +5,7 @@ import { toast } from "@/lib/toast";
@@ -368,7 +368,7 @@ index 3423b1a..34801c5 100644
    const [defaults, setDefaults] = useState<OpenClawAgentsDefaults | null>(null);
    const [primaryModel, setPrimaryModel] = useState("");
 diff --git a/src/components/openclaw/EnvPanel.tsx b/src/components/openclaw/EnvPanel.tsx
-index 6dcae09..b39dd1a 100644
+index 6dcae092..b39dd1a0 100644
 --- a/src/components/openclaw/EnvPanel.tsx
 +++ b/src/components/openclaw/EnvPanel.tsx
 @@ -2,16 +2,24 @@ import React, { useEffect, useState } from "react";
@@ -401,7 +401,7 @@ index 6dcae09..b39dd1a 100644
    const [isDarkMode, setIsDarkMode] = useState(false);
  
 diff --git a/src/components/openclaw/ToolsPanel.tsx b/src/components/openclaw/ToolsPanel.tsx
-index 1fb95ad..7dc81d7 100644
+index 1fb95ad8..7dc81d79 100644
 --- a/src/components/openclaw/ToolsPanel.tsx
 +++ b/src/components/openclaw/ToolsPanel.tsx
 @@ -2,7 +2,11 @@ import React, { useEffect, useMemo, useState } from "react";
@@ -436,7 +436,7 @@ index 1fb95ad..7dc81d7 100644
    const [allowList, setAllowList] = useState<ListItem[]>([]);
    const [denyList, setDenyList] = useState<ListItem[]>([]);
 diff --git a/src/components/openclaw/hooks/useOpenClawModelOptions.ts b/src/components/openclaw/hooks/useOpenClawModelOptions.ts
-index 974162b..52e85a2 100644
+index 974162b6..52e85a22 100644
 --- a/src/components/openclaw/hooks/useOpenClawModelOptions.ts
 +++ b/src/components/openclaw/hooks/useOpenClawModelOptions.ts
 @@ -1,5 +1,6 @@
@@ -475,7 +475,7 @@ index 974162b..52e85a2 100644
    const options = useMemo<ModelOption[]>(() => {
      const allProviders = providersData?.providers;
 diff --git a/src/components/prompts/PiNativePromptResources.tsx b/src/components/prompts/PiNativePromptResources.tsx
-index 0f6f868..3af393e 100644
+index 0f6f8684..3af393ef 100644
 --- a/src/components/prompts/PiNativePromptResources.tsx
 +++ b/src/components/prompts/PiNativePromptResources.tsx
 @@ -39,6 +39,14 @@ import {
@@ -852,7 +852,7 @@ index 0f6f868..3af393e 100644
 +  );
 +}
 diff --git a/src/components/prompts/PiPromptPanel.tsx b/src/components/prompts/PiPromptPanel.tsx
-index 6b16edc..b376423 100644
+index 6b16edc3..b3764238 100644
 --- a/src/components/prompts/PiPromptPanel.tsx
 +++ b/src/components/prompts/PiPromptPanel.tsx
 @@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
@@ -1014,7 +1014,7 @@ index 6b16edc..b376423 100644
        ) : null}
      </PromptPageFrame>
 diff --git a/src/components/prompts/PromptCopyDialog.tsx b/src/components/prompts/PromptCopyDialog.tsx
-index 4cb5f63..f257360 100644
+index 4cb5f63f..f2573603 100644
 --- a/src/components/prompts/PromptCopyDialog.tsx
 +++ b/src/components/prompts/PromptCopyDialog.tsx
 @@ -10,6 +10,7 @@ import {
@@ -1066,7 +1066,7 @@ index 4cb5f63..f257360 100644
    });
    const sameName = (index: number) =>
 diff --git a/src/components/prompts/PromptPageFrame.tsx b/src/components/prompts/PromptPageFrame.tsx
-index baac860..1cabfc9 100644
+index baac860d..1cabfc96 100644
 --- a/src/components/prompts/PromptPageFrame.tsx
 +++ b/src/components/prompts/PromptPageFrame.tsx
 @@ -25,6 +25,7 @@ import {
@@ -1145,7 +1145,7 @@ index baac860..1cabfc9 100644
      })),
    });
 diff --git a/src/components/prompts/PromptPanel.tsx b/src/components/prompts/PromptPanel.tsx
-index 6500471..bc670bb 100644
+index 65004714..bc670bb3 100644
 --- a/src/components/prompts/PromptPanel.tsx
 +++ b/src/components/prompts/PromptPanel.tsx
 @@ -32,6 +32,9 @@ export interface PromptPanelProps {
@@ -1341,7 +1341,7 @@ index 6500471..bc670bb 100644
      );
    }
 diff --git a/src/components/prompts/usePromptPageCommon.ts b/src/components/prompts/usePromptPageCommon.ts
-index 63ecf59..a5fbb05 100644
+index 63ecf59b..a5fbb053 100644
 --- a/src/components/prompts/usePromptPageCommon.ts
 +++ b/src/components/prompts/usePromptPageCommon.ts
 @@ -9,12 +9,16 @@ import type { PromptMoreItem } from "./PromptPageFrame";
@@ -1427,7 +1427,7 @@ index 63ecf59..a5fbb05 100644
    return { location, fileName, displayPath, invalidate, moreItems };
  }
 diff --git a/src/components/providers/AddProviderDialog.tsx b/src/components/providers/AddProviderDialog.tsx
-index e030655..29fd56e 100644
+index e0306552..29fd56e0 100644
 --- a/src/components/providers/AddProviderDialog.tsx
 +++ b/src/components/providers/AddProviderDialog.tsx
 @@ -53,6 +53,9 @@ interface AddProviderDialogProps {
@@ -1459,7 +1459,7 @@ index e030655..29fd56e 100644
          appId === "claude" ? (claudeLiveBase ?? undefined) : undefined
        }
 diff --git a/src/components/providers/EditProviderDialog.tsx b/src/components/providers/EditProviderDialog.tsx
-index d5ac257..ac29b38 100644
+index d5ac2575..ac29b385 100644
 --- a/src/components/providers/EditProviderDialog.tsx
 +++ b/src/components/providers/EditProviderDialog.tsx
 @@ -27,6 +27,7 @@ import type {
@@ -1554,7 +1554,7 @@ index d5ac257..ac29b38 100644
        )}
        {conflictDialog}
 diff --git a/src/components/providers/EditProviderHost.tsx b/src/components/providers/EditProviderHost.tsx
-index a5e5cdc..4b00de3 100644
+index a5e5cdc2..4b00de3c 100644
 --- a/src/components/providers/EditProviderHost.tsx
 +++ b/src/components/providers/EditProviderHost.tsx
 @@ -27,6 +27,9 @@ interface EditProviderHostProps {
@@ -1588,7 +1588,7 @@ index a5e5cdc..4b00de3 100644
    );
  }
 diff --git a/src/components/providers/OpenTerminalDialog.tsx b/src/components/providers/OpenTerminalDialog.tsx
-index 8835335..69cc82b 100644
+index 8835335d..69cc82bb 100644
 --- a/src/components/providers/OpenTerminalDialog.tsx
 +++ b/src/components/providers/OpenTerminalDialog.tsx
 @@ -1,7 +1,7 @@
@@ -2139,7 +2139,7 @@ index 8835335..69cc82b 100644
            >
              {opening && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
 diff --git a/src/components/providers/ProviderCard.tsx b/src/components/providers/ProviderCard.tsx
-index 45859be..60b6f54 100644
+index 45859be3..60b6f543 100644
 --- a/src/components/providers/ProviderCard.tsx
 +++ b/src/components/providers/ProviderCard.tsx
 @@ -86,6 +86,9 @@ interface ProviderCardProps {
@@ -2250,7 +2250,7 @@ index 45859be..60b6f54 100644
            />
          </div>
 diff --git a/src/components/providers/ProviderEmptyState.tsx b/src/components/providers/ProviderEmptyState.tsx
-index 194926a..713ac53 100644
+index 194926aa..713ac53c 100644
 --- a/src/components/providers/ProviderEmptyState.tsx
 +++ b/src/components/providers/ProviderEmptyState.tsx
 @@ -9,6 +9,8 @@ interface ProviderEmptyStateProps {
@@ -2302,7 +2302,7 @@ index 194926a..713ac53 100644
                  {appId === "claude-desktop"
                    ? t("provider.importFromClaude")
 diff --git a/src/components/providers/ProviderList.tsx b/src/components/providers/ProviderList.tsx
-index 3459213..2b61199 100644
+index 3459213c..2b611996 100644
 --- a/src/components/providers/ProviderList.tsx
 +++ b/src/components/providers/ProviderList.tsx
 @@ -1,6 +1,15 @@
@@ -2719,10 +2719,10 @@ index 3459213..2b61199 100644
  
    return (
 diff --git a/src/components/providers/forms/ProviderForm.tsx b/src/components/providers/forms/ProviderForm.tsx
-index 5ec0aa7..7f082f2 100644
+index 34a3630c..7c5c8ba5 100644
 --- a/src/components/providers/forms/ProviderForm.tsx
 +++ b/src/components/providers/forms/ProviderForm.tsx
-@@ -122,6 +122,7 @@ import {
+@@ -123,6 +123,7 @@ import {
  } from "./ClaudeStackModelsField";
  import { setClaudeOneMMarker } from "./hooks/useModelState";
  import { useAppMode } from "@/lib/query/proxy";
@@ -2730,7 +2730,7 @@ index 5ec0aa7..7f082f2 100644
  import { ClaudeDesktopProviderForm } from "./ClaudeDesktopProviderForm";
  import { GrokBuildProviderForm } from "./GrokBuildProviderForm";
  import { CodexFormFields } from "./CodexFormFields";
-@@ -376,6 +377,9 @@ export interface ProviderFormProps {
+@@ -377,6 +378,9 @@ export interface ProviderFormProps {
    modeView?: AppMode;
    /** 用不用聚合的简化表单：页头据此在应用名后标「聚合模式」。卸载时报 false */
    onStackLayoutChange?: (stackLayout: boolean) => void;
@@ -2740,7 +2740,7 @@ index 5ec0aa7..7f082f2 100644
  }
  
  /**
-@@ -431,6 +435,8 @@ function ProviderFormFull({
+@@ -432,6 +436,8 @@ function ProviderFormFull({
    onEditorBaseChange,
    modeView,
    onStackLayoutChange,
@@ -2749,7 +2749,7 @@ index 5ec0aa7..7f082f2 100644
  }: ProviderFormProps) {
    if (appId === "claude-desktop") {
      throw new Error("ProviderFormFull should not receive claude-desktop");
-@@ -1276,6 +1282,15 @@ function ProviderFormFull({
+@@ -1274,6 +1280,15 @@ function ProviderFormFull({
      existingOpencodeKeys,
    } = useOmoModelSource({ isOmoCategory: isAnyOmoCategory, providerId });
  
@@ -2765,7 +2765,7 @@ index 5ec0aa7..7f082f2 100644
    const {
      data: opencodeLiveProviderIds = [],
      isLoading: isOpencodeLiveProviderIdsLoading,
-@@ -1283,7 +1298,7 @@ function ProviderFormFull({
+@@ -1281,7 +1296,7 @@ function ProviderFormFull({
    } = useQuery({
      queryKey: ["opencodeLiveProviderIds"],
      queryFn: () => providersApi.getOpenCodeLiveProviderIds(),
@@ -2774,7 +2774,7 @@ index 5ec0aa7..7f082f2 100644
    });
  
    const opencodeForm = useOpencodeFormState({
-@@ -1348,7 +1363,7 @@ function ProviderFormFull({
+@@ -1346,7 +1361,7 @@ function ProviderFormFull({
    const {
      data: openclawLiveProviderIds = [],
      isLoading: isOpenclawLiveProviderIdsLoading,
@@ -2783,7 +2783,7 @@ index 5ec0aa7..7f082f2 100644
  
    const hermesForm = useHermesFormState({
      initialData,
-@@ -1360,7 +1375,18 @@ function ProviderFormFull({
+@@ -1358,7 +1373,18 @@ function ProviderFormFull({
    const {
      data: hermesLiveProviderIds = [],
      isLoading: isHermesLiveProviderIdsLoading,
@@ -2803,7 +2803,7 @@ index 5ec0aa7..7f082f2 100644
  
    // ZCode 表单状态：直接从本地 state 重建配置，不回读 settingsConfig，
    // 避免兄弟 hook 的过期读取问题。
-@@ -1398,7 +1424,7 @@ function ProviderFormFull({
+@@ -1396,7 +1422,7 @@ function ProviderFormFull({
      if (appId === "opencode" && !isAnyOmoCategory) {
        return Array.from(
          new Set(
@@ -2812,7 +2812,7 @@ index 5ec0aa7..7f082f2 100644
              (key) => key !== providerId,
            ),
          ),
-@@ -1410,7 +1436,7 @@ function ProviderFormFull({
+@@ -1408,7 +1434,7 @@ function ProviderFormFull({
          new Set(
            [
              ...openclawForm.existingOpenclawKeys,
@@ -2821,7 +2821,7 @@ index 5ec0aa7..7f082f2 100644
            ].filter((key) => key !== providerId),
          ),
        );
-@@ -1419,7 +1445,7 @@ function ProviderFormFull({
+@@ -1417,7 +1443,7 @@ function ProviderFormFull({
      if (appId === "hermes") {
        return Array.from(
          new Set(
@@ -2830,7 +2830,7 @@ index 5ec0aa7..7f082f2 100644
              (key) => key !== providerId,
            ),
          ),
-@@ -1441,13 +1467,13 @@ function ProviderFormFull({
+@@ -1439,13 +1465,13 @@ function ProviderFormFull({
      return [];
    }, [
      appId,
@@ -2847,7 +2847,7 @@ index 5ec0aa7..7f082f2 100644
      providerId,
      existingZcodeKeys,
      zcodeLiveProviderIds,
-@@ -1455,6 +1481,9 @@ function ProviderFormFull({
+@@ -1453,6 +1479,9 @@ function ProviderFormFull({
  
    const isProviderKeyLockStateLoading = useMemo(() => {
      if (!isEditMode) return false;
@@ -2857,7 +2857,7 @@ index 5ec0aa7..7f082f2 100644
      if (appId === "opencode" && !isAnyOmoCategory) {
        return isOpencodeLiveProviderIdsLoading;
      }
-@@ -1476,18 +1505,20 @@ function ProviderFormFull({
+@@ -1474,18 +1503,20 @@ function ProviderFormFull({
      isOpenclawLiveProviderIdsLoading,
      isOpencodeLiveProviderIdsLoading,
      isZcodeLiveProviderIdsLoading,
@@ -2881,7 +2881,7 @@ index 5ec0aa7..7f082f2 100644
      }
      if (appId === "zcode") {
        // ZCode 卡片的 key 就是数据库行 id，保存时不会改名，编辑时一律锁定
-@@ -1496,11 +1527,11 @@ function ProviderFormFull({
+@@ -1494,11 +1525,11 @@ function ProviderFormFull({
      return false;
    }, [
      appId,
@@ -2897,7 +2897,7 @@ index 5ec0aa7..7f082f2 100644
    ]);
  
 diff --git a/src/components/providers/mode/SwitchModePanel.tsx b/src/components/providers/mode/SwitchModePanel.tsx
-index 2a196c3..2b58f04 100644
+index fd84ed2c..a06d96fe 100644
 --- a/src/components/providers/mode/SwitchModePanel.tsx
 +++ b/src/components/providers/mode/SwitchModePanel.tsx
 @@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
@@ -2907,7 +2907,7 @@ index 2a196c3..2b58f04 100644
 -import { useEffect, useMemo, useState, type RefObject } from "react";
 +import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
  import { useTranslation } from "react-i18next";
- import { useQueryClient } from "@tanstack/react-query";
+ import { useQuery, useQueryClient } from "@tanstack/react-query";
  import { toast } from "@/lib/toast";
 @@ -10,6 +10,7 @@ import type { Provider } from "@/types";
  import type { AppMode, StartupAttachFailure } from "@/types/proxy";
@@ -2986,9 +2986,9 @@ index 2a196c3..2b58f04 100644
 -  const modeActions = useModeActions(app);
 +  const modeActions = useModeActions(app, remoteTargetId, remoteContainerId);
    const desktopMessages = useDesktopConfigMessages(app === "claude-desktop");
- 
-   const [dialog, setDialog] = useState<ModeDialogState | null>(null);
-@@ -207,11 +238,32 @@ export function SwitchModePanel({
+   const { data: agyAdminGatewayPath } = useQuery({
+     queryKey: ["agyAdminGatewayPath"],
+@@ -213,11 +244,32 @@ export function SwitchModePanel({
      if (!updates) return;
      const target = updates.findIndex((update) => update.id === provider.id);
      try {
@@ -3026,7 +3026,7 @@ index 2a196c3..2b58f04 100644
        toast.success(
          t("mode.queueMoved", { name: provider.name, position: target + 1 }),
        );
-@@ -241,9 +293,10 @@ export function SwitchModePanel({
+@@ -247,9 +299,10 @@ export function SwitchModePanel({
      view,
      directId,
      routeId,
@@ -3040,7 +3040,7 @@ index 2a196c3..2b58f04 100644
      serviceRunning,
      routingReason: (provider: Provider) =>
        getRoutingReason(app, provider, t) ?? "",
-@@ -258,12 +311,17 @@ export function SwitchModePanel({
+@@ -264,12 +317,17 @@ export function SwitchModePanel({
        exitAndUse,
        routeTo: (provider: Provider) => void onSwitch(provider),
        queueAdd: (provider: Provider) =>
@@ -3061,7 +3061,7 @@ index 2a196c3..2b58f04 100644
          setStackMember.mutate({
            appType: app,
            providerId: provider.id,
-@@ -271,6 +329,7 @@ export function SwitchModePanel({
+@@ -277,6 +335,7 @@ export function SwitchModePanel({
          });
        },
        stackRemove: (provider: Provider) => {
@@ -3069,7 +3069,7 @@ index 2a196c3..2b58f04 100644
          setStackMember.mutate({
            appType: app,
            providerId: provider.id,
-@@ -286,6 +345,7 @@ export function SwitchModePanel({
+@@ -292,6 +351,7 @@ export function SwitchModePanel({
    };
  
    // 页头始终显示实际生效的连接，不跟随正在浏览的模式页签。
@@ -3077,7 +3077,7 @@ index 2a196c3..2b58f04 100644
    const routeTarget = failoverOn ? t("mode.status.byQueue") : nameOf(routeId);
    const otherMembers = (stack?.members ?? []).filter(
      (member) => member.providerId !== routeId,
-@@ -608,7 +668,7 @@ export function SwitchModePanel({
+@@ -628,7 +688,7 @@ export function SwitchModePanel({
          view={view}
          onView={setView}
          failover={
@@ -3086,7 +3086,7 @@ index 2a196c3..2b58f04 100644
              ? {
                  enabled: failoverOn,
                  disabled: setFailover.isPending,
-@@ -617,7 +677,7 @@ export function SwitchModePanel({
+@@ -637,7 +697,7 @@ export function SwitchModePanel({
              : undefined
          }
          onOpenRouteSettings={
@@ -3095,7 +3095,7 @@ index 2a196c3..2b58f04 100644
              ? () => setRouteSettingsOpen(true)
              : undefined
          }
-@@ -633,6 +693,7 @@ export function SwitchModePanel({
+@@ -653,6 +713,7 @@ export function SwitchModePanel({
          id="main-content"
          className="min-h-0 flex-1 overflow-y-auto scroll-stable overflow-x-hidden px-6 pb-12 pt-3"
        >
@@ -3103,7 +3103,7 @@ index 2a196c3..2b58f04 100644
          {notices.length > 0 && (
            <div role="status" className="mb-3 flex flex-col gap-2">
              {notices}
-@@ -644,6 +705,9 @@ export function SwitchModePanel({
+@@ -664,6 +725,9 @@ export function SwitchModePanel({
            currentProviderId={currentProviderId}
            appId={app}
            isLoading={isLoading}
@@ -3114,7 +3114,7 @@ index 2a196c3..2b58f04 100644
            switchMode={switchMode}
            searchSlot={searchSlot}
 diff --git a/src/components/sessions/SessionDialogs.tsx b/src/components/sessions/SessionDialogs.tsx
-index 6e04161..5d9c2b4 100644
+index 6e04161b..5d9c2b42 100644
 --- a/src/components/sessions/SessionDialogs.tsx
 +++ b/src/components/sessions/SessionDialogs.tsx
 @@ -192,12 +192,15 @@ export function SessionDeleteDialog({
@@ -3174,7 +3174,7 @@ index 6e04161..5d9c2b4 100644
              <Button
                variant="neutral"
 diff --git a/src/components/sessions/SessionManagerPage.tsx b/src/components/sessions/SessionManagerPage.tsx
-index 054de47..73d563b 100644
+index 054de478..73d563bd 100644
 --- a/src/components/sessions/SessionManagerPage.tsx
 +++ b/src/components/sessions/SessionManagerPage.tsx
 @@ -156,17 +156,22 @@ interface SessionManagerPageProps {
@@ -3287,7 +3287,7 @@ index 054de47..73d563b 100644
      </div>
    );
 diff --git a/src/components/sessions/reader/PathChip.tsx b/src/components/sessions/reader/PathChip.tsx
-index a5bc493..93255d0 100644
+index a5bc4934..93255d04 100644
 --- a/src/components/sessions/reader/PathChip.tsx
 +++ b/src/components/sessions/reader/PathChip.tsx
 @@ -1,5 +1,5 @@
@@ -3374,7 +3374,7 @@ index a5bc493..93255d0 100644
        </HoverTip>
      </span>
 diff --git a/src/components/sessions/reader/SessionImage.tsx b/src/components/sessions/reader/SessionImage.tsx
-index 4c1d115..d9a0ad4 100644
+index 4c1d1157..d9a0ad42 100644
 --- a/src/components/sessions/reader/SessionImage.tsx
 +++ b/src/components/sessions/reader/SessionImage.tsx
 @@ -56,11 +56,14 @@ export const SessionImage = memo(function SessionImage({
@@ -3394,7 +3394,7 @@ index 4c1d115..d9a0ad4 100644
  
    const sizeClass =
 diff --git a/src/components/sessions/reader/SessionReader.tsx b/src/components/sessions/reader/SessionReader.tsx
-index 3ba3cb0..3dedb09 100644
+index 3ba3cb00..3dedb09c 100644
 --- a/src/components/sessions/reader/SessionReader.tsx
 +++ b/src/components/sessions/reader/SessionReader.tsx
 @@ -139,6 +139,9 @@ export interface SessionReaderProps {
@@ -3435,7 +3435,7 @@ index 3ba3cb0..3dedb09 100644
        session.providerId,
        session.sourcePath,
 diff --git a/src/components/sessions/reader/SessionReaderHeader.tsx b/src/components/sessions/reader/SessionReaderHeader.tsx
-index 800c80e..2a46865 100644
+index 800c80e0..2a46865f 100644
 --- a/src/components/sessions/reader/SessionReaderHeader.tsx
 +++ b/src/components/sessions/reader/SessionReaderHeader.tsx
 @@ -54,6 +54,7 @@ import {
@@ -3462,7 +3462,7 @@ index 800c80e..2a46865 100644
  
    const locale = getLocaleFromLanguage(getResolvedLang(i18n));
 diff --git a/src/components/sessions/reader/SessionStepDetails.tsx b/src/components/sessions/reader/SessionStepDetails.tsx
-index ecde537..ac1ba1e 100644
+index ecde537d..ac1ba1e8 100644
 --- a/src/components/sessions/reader/SessionStepDetails.tsx
 +++ b/src/components/sessions/reader/SessionStepDetails.tsx
 @@ -82,11 +82,20 @@ export const BlockText = memo(function BlockText({
@@ -3503,7 +3503,7 @@ index ecde537..ac1ba1e 100644
      return (
        <div className="h-16 rounded-[8px] border border-border bg-subtle motion-safe:animate-pulse" />
 diff --git a/src/components/sessions/reader/context.ts b/src/components/sessions/reader/context.ts
-index 1acda7d..03604fc 100644
+index 1acda7d2..03604fcf 100644
 --- a/src/components/sessions/reader/context.ts
 +++ b/src/components/sessions/reader/context.ts
 @@ -10,6 +10,9 @@ export interface ReaderContextValue {
@@ -3517,7 +3517,7 @@ index 1acda7d..03604fc 100644
    /** 助手名（Claude Code / Codex …） */
    appName: string;
 diff --git a/src/components/settings/AboutSection.tsx b/src/components/settings/AboutSection.tsx
-index a38c9c6..2e89930 100644
+index a38c9c6d..2e899309 100644
 --- a/src/components/settings/AboutSection.tsx
 +++ b/src/components/settings/AboutSection.tsx
 @@ -37,6 +37,10 @@ interface AboutSectionProps {
@@ -3585,7 +3585,7 @@ index a38c9c6..2e89930 100644
    );
  }
 diff --git a/src/components/settings/GlobalProxySettings.tsx b/src/components/settings/GlobalProxySettings.tsx
-index 8711345..7fb4728 100644
+index 87113451..7fb47282 100644
 --- a/src/components/settings/GlobalProxySettings.tsx
 +++ b/src/components/settings/GlobalProxySettings.tsx
 @@ -9,6 +9,13 @@ import { useTranslation } from "react-i18next";
@@ -3966,7 +3966,7 @@ index 8711345..7fb4728 100644
      </div>
    );
 diff --git a/src/components/settings/IpDiagnostics.tsx b/src/components/settings/IpDiagnostics.tsx
-index 9951497..c4fd897 100644
+index 99514979..c4fd8979 100644
 --- a/src/components/settings/IpDiagnostics.tsx
 +++ b/src/components/settings/IpDiagnostics.tsx
 @@ -11,7 +11,11 @@ import {
@@ -4007,7 +4007,7 @@ index 9951497..c4fd897 100644
            <p role="alert">{t(key("settingsError"))}</p>
          )}
 diff --git a/src/components/settings/SettingsPage.tsx b/src/components/settings/SettingsPage.tsx
-index 8eadc4a..c5be206 100644
+index 8eadc4a1..c5be2063 100644
 --- a/src/components/settings/SettingsPage.tsx
 +++ b/src/components/settings/SettingsPage.tsx
 @@ -75,6 +75,17 @@ interface SettingsPageProps {
@@ -4070,7 +4070,7 @@ index 8eadc4a..c5be206 100644
          return (
            <>
 diff --git a/src/components/settings/sections/GeneralSection.tsx b/src/components/settings/sections/GeneralSection.tsx
-index a2a3053..02d3c8f 100644
+index a2a30538..02d3c8f9 100644
 --- a/src/components/settings/sections/GeneralSection.tsx
 +++ b/src/components/settings/sections/GeneralSection.tsx
 @@ -22,6 +22,8 @@ import {
@@ -4129,7 +4129,7 @@ index a2a3053..02d3c8f 100644
          <SettingsCard>
            <SettingsSwitchRow
 diff --git a/src/components/settings/sections/RoutingSection.tsx b/src/components/settings/sections/RoutingSection.tsx
-index 8b3e274..15b8deb 100644
+index 8b3e274d..15b8debc 100644
 --- a/src/components/settings/sections/RoutingSection.tsx
 +++ b/src/components/settings/sections/RoutingSection.tsx
 @@ -1,7 +1,7 @@
@@ -4327,7 +4327,7 @@ index 8b3e274..15b8deb 100644
          onCancel={() => setConfirmExitAll(false)}
        />
 diff --git a/src/components/shell/Sidebar.tsx b/src/components/shell/Sidebar.tsx
-index 7785a55..eec755d 100644
+index 7785a554..eec755dc 100644
 --- a/src/components/shell/Sidebar.tsx
 +++ b/src/components/shell/Sidebar.tsx
 @@ -1,4 +1,4 @@
@@ -4549,7 +4549,7 @@ index 7785a55..eec755d 100644
      >
        <AppGlyph app={app} size={16} badgeClassName={badgeBg} />
 diff --git a/src/components/skills/SkillImportDialog.tsx b/src/components/skills/SkillImportDialog.tsx
-index 3250eab..04255a6 100644
+index 3250eab9..04255a61 100644
 --- a/src/components/skills/SkillImportDialog.tsx
 +++ b/src/components/skills/SkillImportDialog.tsx
 @@ -23,18 +23,21 @@ interface SkillImportDialogProps {
@@ -4588,7 +4588,7 @@ index 3250eab..04255a6 100644
            </HelpTip>
          </div>
 diff --git a/src/components/skills/SkillsPage.tsx b/src/components/skills/SkillsPage.tsx
-index 1523c57..73dcd54 100644
+index 1523c57e..73dcd54c 100644
 --- a/src/components/skills/SkillsPage.tsx
 +++ b/src/components/skills/SkillsPage.tsx
 @@ -147,6 +147,9 @@ interface SkillsPageProps {
@@ -4632,7 +4632,7 @@ index 1523c57..73dcd54 100644
  
    // 按 offset 存每一页：同一页后台重拉（窗口聚焦/重连）时原地替换，不重复追加；
 diff --git a/src/components/skills/SkillsStorageSheet.tsx b/src/components/skills/SkillsStorageSheet.tsx
-index 3326f57..71ce2fa 100644
+index 3326f577..71ce2faa 100644
 --- a/src/components/skills/SkillsStorageSheet.tsx
 +++ b/src/components/skills/SkillsStorageSheet.tsx
 @@ -16,10 +16,14 @@ import { skillsApi } from "@/lib/api/skills";
@@ -4731,7 +4731,7 @@ index 3326f57..71ce2fa 100644
          )}
  
 diff --git a/src/components/skills/UnifiedSkillsPanel.tsx b/src/components/skills/UnifiedSkillsPanel.tsx
-index f78f28b..46d68c3 100644
+index f78f28ba..46d68c3e 100644
 --- a/src/components/skills/UnifiedSkillsPanel.tsx
 +++ b/src/components/skills/UnifiedSkillsPanel.tsx
 @@ -123,6 +123,9 @@ interface UnifiedSkillsPanelProps {
@@ -4901,7 +4901,7 @@ index f78f28b..46d68c3 100644
        {repoManagerOpen && (
          <RepoManagerContainer onClose={() => setRepoManagerOpen(false)} />
 diff --git a/src/components/skills/useSkillInstallTargets.ts b/src/components/skills/useSkillInstallTargets.ts
-index fd06aab..b639f13 100644
+index fd06aab6..b639f134 100644
 --- a/src/components/skills/useSkillInstallTargets.ts
 +++ b/src/components/skills/useSkillInstallTargets.ts
 @@ -31,11 +31,15 @@ function writeStored(apps: AppId[]) {
@@ -4923,7 +4923,7 @@ index fd06aab..b639f13 100644
    // 只算看得见的应用；一个都不剩时退回第一个可见应用
    const targets = APP_IDS_WITH.skills.filter(
 diff --git a/src/components/ui/sonner.tsx b/src/components/ui/sonner.tsx
-index 518403d..dd28460 100644
+index 518403d5..dd284606 100644
 --- a/src/components/ui/sonner.tsx
 +++ b/src/components/ui/sonner.tsx
 @@ -25,7 +25,10 @@ export function Toaster() {
@@ -4939,7 +4939,7 @@ index 518403d..dd28460 100644
            error: "[&_[data-icon]]:text-danger",
            warning: "[&_[data-icon]]:text-warning",
 diff --git a/src/components/workspace/DailyMemoryPanel.tsx b/src/components/workspace/DailyMemoryPanel.tsx
-index 459c2b6..5cdcbe9 100644
+index 459c2b6d..5cdcbe99 100644
 --- a/src/components/workspace/DailyMemoryPanel.tsx
 +++ b/src/components/workspace/DailyMemoryPanel.tsx
 @@ -16,12 +16,13 @@ import { FullScreenPanel } from "@/components/common/FullScreenPanel";
@@ -5059,7 +5059,7 @@ index 459c2b6..5cdcbe9 100644
                <HoverTip content={t("workspace.dailyMemory.searchScopeHint")}>
                  <Button
 diff --git a/src/components/workspace/WorkspaceFileEditor.tsx b/src/components/workspace/WorkspaceFileEditor.tsx
-index d213a51..40dc640 100644
+index d213a510..40dc640c 100644
 --- a/src/components/workspace/WorkspaceFileEditor.tsx
 +++ b/src/components/workspace/WorkspaceFileEditor.tsx
 @@ -4,9 +4,12 @@ import { toast } from "@/lib/toast";
@@ -5108,7 +5108,7 @@ index d213a51..40dc640 100644
      } catch (err) {
        console.error("Failed to save workspace file:", err);
 diff --git a/src/components/workspace/WorkspaceFilesPanel.tsx b/src/components/workspace/WorkspaceFilesPanel.tsx
-index 2735236..8217452 100644
+index 27352366..82174525 100644
 --- a/src/components/workspace/WorkspaceFilesPanel.tsx
 +++ b/src/components/workspace/WorkspaceFilesPanel.tsx
 @@ -18,7 +18,10 @@ import {

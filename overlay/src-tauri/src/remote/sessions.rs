@@ -30,15 +30,15 @@ pub async fn collect_files_fs<F: FileOps>(
 
 /// claude：`<root>/**/*.jsonl`，跳过 agent-*/journal。
 pub async fn scan_claude_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
-    use crate::session_manager::providers::claude;
+    use super::claude_meta;
     let files = collect_files_fs(fs, root, |p| p.ends_with(".jsonl")).await;
     let mut out = Vec::new();
     for f in files {
-        if claude::is_agent_session(Path::new(&f)) {
+        if claude_meta::is_agent_session(Path::new(&f)) {
             continue;
         }
         if let Ok((head, tail)) = fs.read_head_tail_lines(&f, 10, 30).await {
-            if let Some(m) = claude::parse_session_lines(Path::new(&f), head, tail, None) {
+            if let Some(m) = claude_meta::parse_session_lines(Path::new(&f), head, tail, None) {
                 out.push(m);
             }
         }
@@ -415,7 +415,7 @@ pub async fn scan_omp_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
 
 /// Qoder：会话文件是 Claude 格式，`<projects>/<project>/*.jsonl`。
 pub async fn scan_qoder_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
-    use crate::session_manager::providers::claude;
+    use super::claude_meta;
     let mut out = Vec::new();
     let Ok(projects) = fs.read_dir(root).await else {
         return out;
@@ -432,7 +432,7 @@ pub async fn scan_qoder_fs<F: FileOps>(fs: &F, root: &str) -> Vec<SessionMeta> {
                 continue;
             }
             if let Ok((head, tail)) = fs.read_head_tail_lines(&entry.path, 10, 30).await {
-                if let Some(mut meta) = claude::parse_session_lines(
+                if let Some(mut meta) = claude_meta::parse_session_lines(
                     Path::new(&entry.path),
                     head,
                     tail,

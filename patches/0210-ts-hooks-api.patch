@@ -1,5 +1,5 @@
 diff --git a/src/hooks/useDragSort.ts b/src/hooks/useDragSort.ts
-index 5e1b684..675e9aa 100644
+index 5e1b6845..675e9aa4 100644
 --- a/src/hooks/useDragSort.ts
 +++ b/src/hooks/useDragSort.ts
 @@ -14,6 +14,7 @@ import type { Provider } from "@/types";
@@ -158,7 +158,7 @@ index 5e1b684..675e9aa 100644
  
    return {
 diff --git a/src/hooks/useGlobalProxy.ts b/src/hooks/useGlobalProxy.ts
-index 36a39b3..c120aec 100644
+index 36a39b31..c120aec6 100644
 --- a/src/hooks/useGlobalProxy.ts
 +++ b/src/hooks/useGlobalProxy.ts
 @@ -35,9 +35,16 @@ export function useSetGlobalProxyUrl() {
@@ -182,7 +182,7 @@ index 36a39b3..c120aec 100644
        queryClient.invalidateQueries({ queryKey: ["upstreamProxyStatus"] });
      },
 diff --git a/src/hooks/useHermes.ts b/src/hooks/useHermes.ts
-index 7b1e12e..efd62b4 100644
+index 7b1e12eb..efd62b45 100644
 --- a/src/hooks/useHermes.ts
 +++ b/src/hooks/useHermes.ts
 @@ -8,6 +8,12 @@ import {
@@ -334,7 +334,7 @@ index 7b1e12e..efd62b4 100644
      },
      onError: (error) => {
 diff --git a/src/hooks/useMcp.ts b/src/hooks/useMcp.ts
-index c78838f..d8bffb4 100644
+index c78838fb..d8bffb41 100644
 --- a/src/hooks/useMcp.ts
 +++ b/src/hooks/useMcp.ts
 @@ -1,40 +1,93 @@
@@ -624,7 +624,7 @@ index c78838f..d8bffb4 100644
 +}
 \ No newline at end of file
 diff --git a/src/hooks/useModeActions.ts b/src/hooks/useModeActions.ts
-index 9d60a63..b3a3f4e 100644
+index 9d60a63a..b3a3f4ee 100644
 --- a/src/hooks/useModeActions.ts
 +++ b/src/hooks/useModeActions.ts
 @@ -5,6 +5,11 @@ import { toast } from "@/lib/toast";
@@ -777,7 +777,7 @@ index 9d60a63..b3a3f4e 100644
  
    return { enter, exitToDirect, pending, restartHint };
 diff --git a/src/hooks/useOpenClaw.ts b/src/hooks/useOpenClaw.ts
-index 764bfa2..3d2d6b6 100644
+index 764bfa29..3d2d6b60 100644
 --- a/src/hooks/useOpenClaw.ts
 +++ b/src/hooks/useOpenClaw.ts
 @@ -1,5 +1,13 @@
@@ -940,7 +940,7 @@ index 764bfa2..3d2d6b6 100644
        queryClient.invalidateQueries({ queryKey: openclawKeys.agentsDefaults });
        queryClient.invalidateQueries({ queryKey: openclawKeys.defaultModel });
 diff --git a/src/hooks/usePromptActions.ts b/src/hooks/usePromptActions.ts
-index cf77fa3..ea38e7c 100644
+index cf77fa32..ea38e7c6 100644
 --- a/src/hooks/usePromptActions.ts
 +++ b/src/hooks/usePromptActions.ts
 @@ -3,6 +3,12 @@ import { useState, useCallback, useEffect, useRef } from "react";
@@ -1320,7 +1320,7 @@ index cf77fa3..ea38e7c 100644
    };
  }
 diff --git a/src/hooks/useProviderActions.ts b/src/hooks/useProviderActions.ts
-index 75b1cec..15533fc 100644
+index 75b1cecd..15533fce 100644
 --- a/src/hooks/useProviderActions.ts
 +++ b/src/hooks/useProviderActions.ts
 @@ -22,12 +22,18 @@ import {
@@ -1592,7 +1592,7 @@ index 75b1cec..15533fc 100644
    };
  }
 diff --git a/src/hooks/useSettingsForm.ts b/src/hooks/useSettingsForm.ts
-index 688c016..356c17d 100644
+index 688c016d..356c17d5 100644
 --- a/src/hooks/useSettingsForm.ts
 +++ b/src/hooks/useSettingsForm.ts
 @@ -40,6 +40,8 @@ function normalizeSettings(
@@ -1642,7 +1642,7 @@ index 688c016..356c17d 100644
      [readPersistedLanguage, syncLanguage],
    );
 diff --git a/src/hooks/useSkills.ts b/src/hooks/useSkills.ts
-index 3b62fe8..dae42c7 100644
+index 3b62fe85..dae42c74 100644
 --- a/src/hooks/useSkills.ts
 +++ b/src/hooks/useSkills.ts
 @@ -25,20 +25,145 @@ import {
@@ -2420,7 +2420,7 @@ index 3b62fe8..dae42c7 100644
 +}
 \ No newline at end of file
 diff --git a/src/hooks/useStreamCheck.ts b/src/hooks/useStreamCheck.ts
-index c0d4c3e..29fb139 100644
+index c0d4c3ea..29fb139e 100644
 --- a/src/hooks/useStreamCheck.ts
 +++ b/src/hooks/useStreamCheck.ts
 @@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
@@ -2471,7 +2471,7 @@ index c0d4c3e..29fb139 100644
  
    const isChecking = useCallback(
 diff --git a/src/lib/api/connectivity-check.ts b/src/lib/api/connectivity-check.ts
-index 7df3448..4d314ed 100644
+index 7df34485..4d314ed1 100644
 --- a/src/lib/api/connectivity-check.ts
 +++ b/src/lib/api/connectivity-check.ts
 @@ -37,3 +37,21 @@ export async function streamCheckProvider(
@@ -2497,7 +2497,7 @@ index 7df3448..4d314ed 100644
 +  });
 +}
 diff --git a/src/lib/api/globalProxy.ts b/src/lib/api/globalProxy.ts
-index 58cb625..046dd42 100644
+index 58cb6250..046dd42f 100644
 --- a/src/lib/api/globalProxy.ts
 +++ b/src/lib/api/globalProxy.ts
 @@ -6,6 +6,9 @@
@@ -2540,7 +2540,7 @@ index 58cb625..046dd42 100644
    return invoke<IpReport>("diagnose_ip", { url });
  }
 diff --git a/src/lib/api/sessions.ts b/src/lib/api/sessions.ts
-index 31d6597..e2576a2 100644
+index 31d6597c..e2576a26 100644
 --- a/src/lib/api/sessions.ts
 +++ b/src/lib/api/sessions.ts
 @@ -14,6 +14,9 @@ export interface DeleteSessionOptions {
@@ -2613,7 +2613,7 @@ index 31d6597..e2576a2 100644
    },
  
 diff --git a/src/lib/api/workspace.ts b/src/lib/api/workspace.ts
-index 0f53dcb..50b6047 100644
+index 0f53dcb1..50b6047e 100644
 --- a/src/lib/api/workspace.ts
 +++ b/src/lib/api/workspace.ts
 @@ -17,6 +17,84 @@ export interface DailyMemorySearchResult {
@@ -2702,7 +2702,7 @@ index 0f53dcb..50b6047 100644
    async readFile(filename: string): Promise<string | null> {
      return invoke<string | null>("read_workspace_file", { filename });
 diff --git a/src/lib/navigation.ts b/src/lib/navigation.ts
-index 50c3866..4049e33 100644
+index 50c3866d..4049e33e 100644
 --- a/src/lib/navigation.ts
 +++ b/src/lib/navigation.ts
 @@ -23,7 +23,9 @@ export type GlobalPage =
@@ -2725,7 +2725,7 @@ index 50c3866..4049e33 100644
  
  export const VIEW_STORAGE_KEY = "cc-switch-last-view";
 diff --git a/src/lib/query/mutations.ts b/src/lib/query/mutations.ts
-index 546c0af..3a1e4aa 100644
+index 546c0af2..3a1e4aa5 100644
 --- a/src/lib/query/mutations.ts
 +++ b/src/lib/query/mutations.ts
 @@ -99,7 +99,6 @@ export const useAddProviderMutation = (appId: AppId) => {
@@ -2785,7 +2785,7 @@ index 546c0af..3a1e4aa 100644
          queryKey: sessionKeys.transcript(input.providerId, input.sourcePath),
        });
 diff --git a/src/lib/query/queries.ts b/src/lib/query/queries.ts
-index 12d56e5..5db302c 100644
+index 12d56e59..5db302c2 100644
 --- a/src/lib/query/queries.ts
 +++ b/src/lib/query/queries.ts
 @@ -8,6 +8,10 @@ import type { Provider, UsageResult, SessionMeta } from "@/types";
@@ -2870,7 +2870,7 @@ index 12d56e5..5db302c 100644
    });
  };
 diff --git a/src/lib/query/sessions.ts b/src/lib/query/sessions.ts
-index a6c9d08..178e3ce 100644
+index a6c9d082..178e3ce2 100644
 --- a/src/lib/query/sessions.ts
 +++ b/src/lib/query/sessions.ts
 @@ -5,6 +5,11 @@ import {
@@ -3053,7 +3053,7 @@ index a6c9d08..178e3ce 100644
            stopWaiting(key);
            // 已卸载就不占用；不再等它了，补一次淘汰以免超出上限
 diff --git a/src/lib/query/usage.ts b/src/lib/query/usage.ts
-index 905b58f..9df128d 100644
+index 905b58fd..9df128de 100644
 --- a/src/lib/query/usage.ts
 +++ b/src/lib/query/usage.ts
 @@ -400,11 +400,19 @@ export function useSessionUsageLastSync(options?: UsageQueryOptions) {

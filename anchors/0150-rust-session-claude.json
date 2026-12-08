@@ -1,16 +1,10 @@
 {
-  "$comment": "会话解析本机/远端共用：v4.0.4 官方已自带 scan_session_file + parse_session_lines。这里只补远端真正用到的部分：暴露 parse_session_lines / is_agent_session，并把 load_messages 拆出纯解析函数 parse_messages_from_content。注意 v4.0.48 起 parse_session_lines 是多行签名（多了 relocated_cwd 参数），锚点只认函数名，不认参数列表。",
+  "$comment": "会话解析本机/远端共用：v4.0.4 官方已自带 scan_session_file。这里只补远端真正用到的部分：暴露 is_agent_session，并把 load_messages 拆出纯解析函数 parse_messages_from_content。v4.0.50 官方把 parse_session_lines 并进 scan_session_file（需要本地 Path 读扩展头），远端只有头/尾行，改用 remote/claude_meta.rs 里的按行解析版本。",
   "file": "src-tauri/src/session_manager/providers/claude.rs",
   "topic": "会话解析本机/远端共用（纯解析函数 + 可见性）",
   "edits": [
     {
-      "why": "远端 sessions 复用纯解析函数（remote/sessions.rs 调用 parse_session_lines）。只改可见性，签名随官方演进。",
-      "find": "\nfn parse_session_lines(",
-      "replace": "\npub(crate) fn parse_session_lines(",
-      "expect": 1
-    },
-    {
-      "why": "远端 sessions 用同一份 agent 会话判定（不复制逻辑，官方以后加排除条件自动继承）",
+      "why": "暴露 agent 会话判定，远端会话扫描/后续适配可直接复用，避免逻辑分叉（当前远端 claude_meta 有本地副本）",
       "find": "\nfn is_agent_session(",
       "replace": "\npub(crate) fn is_agent_session(",
       "expect": 1
